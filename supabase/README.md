@@ -75,6 +75,14 @@ Paste `supabase/009_add_ash.sql` and press **Run** (once). Then create Ash's log
 ## Step 4j: two more appointment outcomes
 Paste `supabase/010_more_outcomes.sql` and press **Run** (once). It adds **Sat, didn't sign** and **Credit fail** to the outcomes a rep can pick, and counts both as sits in the My fit results. Nothing is deleted. Until it's run, tapping either of those two buttons won't save.
 
+## Step 4k: the setter scorecard
+Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is safe). It adds `scorecard_days`, where the scorecard site (slkpiscorecard.netlify.app) saves each rep's daily numbers, the turf they worked, and their end-of-day reflections. Reps sign in to the scorecard with their TurfScope email and password; nobody new needs an account.
+
+- Each rep sees and edits only their own days. Other reps can't see them.
+- You (admin) can read everyone's days, but can't change them.
+- `scorecard_tract_kpis` gives per rep, per tract: doors, answer rate, connection rate, appointments per 100 doors and sit rate. A day with a blank number is left out of that rate (blank is not zero).
+- Adding a rep later is the same as always: create their login (step 3) and add one row to `reps` with their email (step 4). The scorecard works for them right away.
+
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
    - **Project URL**, like `https://abcd1234.supabase.co`

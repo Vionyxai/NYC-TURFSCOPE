@@ -289,11 +289,64 @@ set role anon;
 select pg_temp.fails('select 1 from rep_tract_results', 'anon read rep results');
 reset role;
 
+-- 011: scorecard days are private to each rep; Gio reads all, changes none
+select pg_temp.as_user('matt@x.com');
+insert into scorecard_days (day, tract, zip, knocked, answered, connections, appts_set, sat, win)
+  values ('2026-12-07', '36081019400', '11373', 100, 40, 20, 4, 3, 'Booked two on the corner');
+insert into scorecard_days (day, knocked, answered) values ('2026-12-08', 50, null);   -- blank stays blank
+insert into scorecard_days (day, tract, knocked, answered, appts_set, sat) values ('2026-12-08', '36081019400', 60, 30, 2, null)
+  on conflict (rep_id, day) do update set tract = excluded.tract, knocked = excluded.knocked, answered = excluded.answered,
+    appts_set = excluded.appts_set, sat = excluded.sat;                                        -- saving again updates the day
+do $$ begin
+  assert (select count(*) from scorecard_days) = 2, 'one row per rep per day';
+  assert (select week from scorecard_days where day = '2026-12-08') = '2026-12-07', 'week is that Monday';
+  assert (select answered from scorecard_days where day = '2026-12-08') = 30, 'upsert changed the day';
+  assert (select sat is null from scorecard_days where day = '2026-12-08'), 'blank is not turned into zero';
+  assert (select (days, knocked, door_answer_rate, appts_per_100_doors, sit_rate) = (2::bigint, 160::bigint, 43.8, 3.75, 75.0)
+          from scorecard_tract_kpis where tract = '36081019400'), 'tract rates skip days with a blank number';
+end $$;
+select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-13', 5)$q$, 'Sunday is not a work day');
+select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-09', -1)$q$, 'negative count');
+select pg_temp.fails($q$insert into scorecard_days (day, tract) values ('2026-12-09', '123')$q$, 'bad tract');
+select pg_temp.fails($q$insert into scorecard_days (day, zip) values ('2026-12-09', '1137')$q$, 'bad zip');
+select pg_temp.fails($q$insert into scorecard_days (day, objection) values ('2026-12-09', 'call him 718 555 1234')$q$, 'phone number in a reflection');
+select pg_temp.fails($q$insert into scorecard_days (day, improve) values ('2026-12-09', 'a@b.com')$q$, 'email in a reflection');
+select pg_temp.fails($q$insert into scorecard_days (day, knocked, rep_id) values ('2026-12-09', 5, (select id from reps where name = 'Gio'))$q$, 'day as someone else');
+reset role;
+select pg_temp.as_user('ash@x.com');
+insert into scorecard_days (day, knocked) values ('2026-12-07', 80);
+do $$ begin
+  assert (select count(*) from scorecard_days) = 1, 'Ash sees only their own days';
+  assert (select count(*) from scorecard_tract_kpis) = 0, 'Ash sees no one else''s tract numbers';
+end $$;
+update scorecard_days set knocked = 0 where rep_id = (select id from reps where name = 'Matt');
+delete from scorecard_days where rep_id = (select id from reps where name = 'Matt');
+select pg_temp.fails($q$update scorecard_days set rep_id = (select id from reps where name = 'Matt')$q$, 'hand a day to someone else');
+reset role;
+select pg_temp.as_user('gio@x.com');
+do $$ begin
+  assert (select count(*) from scorecard_days) = 3, 'admin reads every rep''s days';
+  assert (select knocked from scorecard_days where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')) = 100, 'other reps could not change Matt''s day';
+  assert (select count(*) from scorecard_tract_kpis where rep = 'Matt') = 1, 'admin sees per-tract numbers';
+end $$;
+update scorecard_days set knocked = 1;
+delete from scorecard_days;
+do $$ begin assert (select sum(knocked) from scorecard_days) = 240, 'admin can read but not change or delete'; end $$;
+reset role;
+set role anon;
+select pg_temp.fails('select 1 from scorecard_days', 'anon read scorecard');
+select pg_temp.fails('select 1 from scorecard_tract_kpis', 'anon read scorecard kpis');
+reset role;
+
 -- Someone leaves the team
 update reps set active = false where name = 'Matt';
 select pg_temp.as_user('matt@x.com');
-do $$ begin assert (select count(*) from knocks) = 0, 'inactive rep locked out'; end $$;
+do $$ begin
+  assert (select count(*) from knocks) = 0, 'inactive rep locked out';
+  assert (select count(*) from scorecard_days) = 0, 'inactive rep sees no scorecard days';
+end $$;
+select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-10', 5)$q$, 'inactive rep saves a day');
 reset role;
 
 \o
-\echo RLS tests passed: 4 active reps (Cody out, Kai in, Ash in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; inactive locked out
+\echo RLS tests passed: 4 active reps (Cody out, Kai in, Ash in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out
