@@ -23,8 +23,10 @@ do $$ begin
   assert (select count(*) from reps) = 5, 'three seeded + Kai + Ash';
   assert (select string_agg(name, ',' order by id) from reps where active) = 'Matt,Gio,Kai,Ash', 'active reps after 004 and 009';
   assert (select not active from reps where name = 'Cody'), 'Cody deactivated, row kept for history';
-  assert (select name from reps where is_admin) = 'Gio', 'Gio is the only admin';
+  assert (select string_agg(name, ',' order by id) from reps where is_admin and active) = 'Matt,Gio,Kai,Ash', 'everyone on the team is an admin after 012';
 end $$;
+-- The tests below check the rules for a plain rep vs an admin, so put Gio back as the only admin for them.
+update reps set is_admin = (name = 'Gio');
 
 -- Logged out: nothing
 set role anon;

@@ -4,7 +4,7 @@ About 15 minutes, all in the browser. You only do this once.
 
 ## How it's set up (plain version)
 
-- **`reps`:** one row per rep: Matt, Gio (the admin), Kai and Ash. Cody left the team (his row stays, inactive, so his history keeps his name). Each row gets that rep's login email, and that's how a login becomes "Matt".
+- **`reps`:** one row per rep: Matt, Gio, Kai and Ash, all admins (012). Cody left the team (his row stays, inactive, so his history keeps his name). Each row gets that rep's login email, and that's how a login becomes "Matt".
 - **`knocks`:** every tap on a door (house status), stamped with the rep who made it.
 - **`turf_log`:** every change to an area's status: **Claimed / Finished / Avoid / Open**, stamped with the rep. This is how you see who picked which turf.
 - **`notes`:** team notes, on a **house**, on a **whole tract (area)**, or as a **pin** dropped on the map.
@@ -14,7 +14,7 @@ About 15 minutes, all in the browser. You only do this once.
 - Logged out, or logged in but not on the reps list: sees nothing.
 - **Every rep sees everything the team does:** all house statuses, who claimed which turf, all notes and pins, with names and times.
 - **Every rep can change any house's status and any area's status,** no matter who set it before. The newest change wins, and it's recorded under whoever made it.
-- Nobody can post as someone else, and nobody can edit history. A rep can undo or delete their **own** entries; Gio (admin) can remove anyone's.
+- Nobody can post as someone else, and nobody can edit history. A rep can undo or delete their **own** entries; admins (Gio, Matt, Kai and Ash) can remove anyone's.
 
 **Notes and privacy:** notes are free text up to 280 characters so the team can coordinate ("Big dog, use side gate", "Block party Saturday, skip until Monday"). The database **refuses any note with a phone number or email address**. Don't write homeowners' names either; the app reminds reps.
 
@@ -83,6 +83,9 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 - `scorecard_tract_kpis` gives per rep, per tract: doors, answer rate, connection rate, appointments per 100 doors and sit rate. A day with a blank number is left out of that rate (blank is not zero).
 - Adding a rep later is the same as always: create their login (step 3) and add one row to `reps` with their email (step 4). The scorecard works for them right away.
 - TurfScope shows these numbers by itself: **Scorecard here** on a tract card and **My scorecard by turf** in My stuff (you see everyone's), and My fit learns from them. The two sites never link to each other; they share this database.
+
+## Step 4l: more admins
+`supabase/012_more_admins.sql` makes Matt, Kai and Ash admins like Gio (already applied). Admins can undo anyone's entries and read every rep's KPI scorecard days, including reflections. To take it away from one person: `update public.reps set is_admin = false where name = 'Matt';`
 
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
