@@ -25,7 +25,7 @@
 -- Reflections are longer than notes (1000 characters) but follow the same rule:
 -- no phone numbers and no email addresses.
 create or replace function public.clean_text(t text) returns boolean
-language sql immutable as $$
+language sql immutable set search_path = public as $$
   select t is null or (
     char_length(t) <= 1000
     and t !~ '[0-9]{3}[^0-9A-Za-z]{0,3}[0-9]{3}[^0-9A-Za-z]{0,3}[0-9]{4}'
@@ -65,7 +65,7 @@ create index if not exists scorecard_days_tract on public.scorecard_days (tract)
 
 -- Saving a day again updates it (the scorecard uses upsert on rep + day); stamp the time.
 create or replace function public.scorecard_touch() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   new.updated_at := now();
   return new;
