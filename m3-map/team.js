@@ -39,6 +39,7 @@
     let teamSaved = [];                       // everyone's saved turfs: { tract, plan_date, saved_at, rep, client_id }
     let activity = {};                        // tract -> { knocked, notes, pins, turf_status, turf_rep, last_at, last_rep }
     let results = null;                       // rep_tract_results rows (008), or null until loaded / before 008 is run
+    let scorecard = null;                     // scorecard_tract_kpis rows (011): my own, or everyone's for the admin
     let flushing = null;
 
     const read = (k, d) => { try { const v = store.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
@@ -453,6 +454,19 @@
       return results;
     }
 
+    // KPI scorecard numbers per rep per tract (011). The scorecard is a separate site that saves into this
+    // database; the database only returns my own rows (the admin gets everyone's). Reflections are never read.
+    async function loadScorecard() {
+      try {
+        scorecard = (await call('/rest/v1/scorecard_tract_kpis?select=rep,tract,days,first_day,last_day,knocked,answered,connections,pitches,appts_set,sat,closed,door_answer_rate,connection_rate,appts_per_100_doors,sit_rate&limit=20000')) || [];
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        scorecard = null;
+      }
+      emit();
+      return scorecard;
+    }
+
     // "My stuff": my come-backs and interested houses across all tracts.
     async function myFollowups() {
       if (!me) return [];
@@ -467,6 +481,7 @@
       myAppts: () => allAppts().filter((a) => !!me && a.rep === me.name),   // the default view: only the appointments I booked
       loadTract, loadTeam, tractProgress, repStats, myFollowups, loadRepResults,
       repResults: () => results,
+      loadScorecard, scorecard: () => scorecard,
       saveTurf, unsaveTurf, loadSaved, turfStage,
       mySaved: () => teamSaved.filter((x) => me && x.rep === me.name),
       teamSaved: () => teamSaved,

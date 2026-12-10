@@ -130,5 +130,22 @@
       .map((r) => ({ rep: r.rep, last_knock_at: r.last_knock_at, doors: Number(r.doors) || 0 }));
   }
 
-  root.TurfFit = { traitsOf, buildProfiles, fit, strengths, recentOthers };
+  // KPI scorecard numbers (011, per rep per tract) folded into the results My fit learns from.
+  // The same doors are often logged in both apps, so take the larger number for each, never the sum.
+  // Scorecard-only turf gets no last_knock_at: those numbers are private, so they never trigger toes warnings.
+  function mergeScorecard(rows, scoreRows) {
+    const key = (r) => `${r.rep}|${r.tract}`;
+    const out = new Map((rows || []).map((r) => [key(r), { ...r }]));
+    for (const s of scoreRows || []) {
+      const cur = out.get(key(s)) || { rep: s.rep, tract: s.tract, doors: 0, last_knock_at: null, appts: 0, sat: 0, closed: 0, installed: 0 };
+      cur.doors = Math.max(Number(cur.doors) || 0, Number(s.knocked) || 0);
+      cur.appts = Math.max(Number(cur.appts) || 0, Number(s.appts_set) || 0);
+      cur.sat = Math.max(Number(cur.sat) || 0, Number(s.sat) || 0);
+      cur.closed = Math.max(Number(cur.closed) || 0, Number(s.closed) || 0);
+      out.set(key(s), cur);
+    }
+    return [...out.values()];
+  }
+
+  root.TurfFit = { traitsOf, buildProfiles, fit, strengths, recentOthers, mergeScorecard };
 })(typeof window !== 'undefined' ? window : globalThis);

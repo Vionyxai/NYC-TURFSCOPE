@@ -2,7 +2,7 @@
 // It mirrors the rules in supabase/001_team_tracking.sql closely enough to test the app logic offline.
 // (The real rules are tested against Postgres by supabase/tests/rls_test.sql.)
 export function fakeSupabase({ users, reps, statuses, turfStatuses = ['claimed', 'finished', 'avoid', 'open'] }) {
-  const tables = { knocks: [], turf_log: [], notes: [], saved_turfs: [], area_tags: [], appointments: [], appointment_updates: [] };
+  const tables = { knocks: [], turf_log: [], notes: [], saved_turfs: [], area_tags: [], appointments: [], appointment_updates: [], scorecard_days: [] };
   const tokens = new Map();          // access token -> email
   const refreshTokens = new Map();   // refresh token -> email
   let n = 0, ids = 0;
@@ -134,6 +134,20 @@ export function fakeSupabase({ users, reps, statuses, turfStatuses = ['claimed',
       return json(204);
     }
     if (!rep) return json(200, []);
+    if (name === 'scorecard_tract_kpis') {      // 011: my own rows only, the admin sees everyone's
+      const by = new Map();
+      for (const d of tables.scorecard_days) {
+        if (!d.tract || (d.rep_id !== rep.id && !rep.is_admin)) continue;
+        const k = `${d.rep_id}|${d.tract}`;
+        const r = by.get(k) || { rep: repName(d.rep_id), tract: d.tract, days: 0, first_day: d.day, last_day: d.day, knocked: 0, answered: 0, connections: 0, pitches: 0, appts_set: 0, sat: 0, closed: 0 };
+        r.days++; if (d.day < r.first_day) r.first_day = d.day; if (d.day > r.last_day) r.last_day = d.day;
+        for (const f of ['knocked', 'answered', 'connections', 'pitches', 'appts_set', 'sat', 'closed']) r[f] += d[f] || 0;
+        by.set(k, r);
+      }
+      const pct = (a, b, dp = 1) => (b ? Math.round((1000 * 10 ** (dp - 1) * a) / b) / (10 * 10 ** (dp - 1)) : null);
+      return json(200, filter([...by.values()].map((r) => ({ ...r, door_answer_rate: pct(r.answered, r.knocked), connection_rate: pct(r.connections, r.answered),
+        appts_per_100_doors: pct(r.appts_set, r.knocked, 2), sit_rate: pct(r.sat, r.appts_set) })), u.searchParams));
+    }
     if (views[name]) return json(200, filter(views[name](), u.searchParams));
     if (name === 'tract_progress') {
       const tract = u.searchParams.get('tract').replace('eq.', '');

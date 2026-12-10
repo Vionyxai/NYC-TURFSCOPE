@@ -33,6 +33,7 @@
         { title: 'The big number', text: 'The top of the card shows the TurfScore, the county and tract number, the utility and badges like DAC or renter-heavy. If you\'re signed in, the next line is Your fit (see the My fit lesson).' },
         { title: 'The numbers', text: '1 to 4 unit homes, median income, home age, how many were built before 1980, owners vs renters, homeowner ages, house size, and heating fuel (oil, gas, electric). In NYC the home counts come from the tax roll, so they are exact.' },
         { title: 'Who lives here', text: 'Languages spoken at home (and how many speak limited English), where people were born, the neighborhood presidential vote, and how many households are retired. These are neighborhood numbers from the Census, never about one house.' },
+        { title: 'Your scorecard numbers', text: 'If you logged days in this turf on the KPI Scorecard, the card shows Scorecard here: your days, doors, answer rate, connection rate, appointments per 100 doors and sit rate for this tract. Gio sees each rep\'s line.', needs: 'signin' },
         { title: 'Why it scores what it does', text: 'The bars show each part of the score, so you can see whether a tract is strong because of oil heat, older homes, lots of homes, or incentives.' },
         { title: 'Financing-ready', text: 'High, Medium or Low compared with the rest of the turf. It is a stand-in for credit built from public mortgage records: how many applications get approved, how few are denied for credit, and how many owners have no mortgage. It is not anyone\'s credit score.' },
         { title: 'Street View and Aerial', text: 'Street View and Aerial open Google Maps at the tract (or at the address you searched), so you can see the actual houses and the block layout before you go.' },
@@ -64,7 +65,7 @@
     {
       id: 'fit', title: 'My fit: your own turf map', minutes: 2,
       steps: [
-        { title: 'What it learns', text: 'Every door you knock and every appointment you book and close teaches TurfScope which kinds of turf work for you: home age, income, oil, language, county and more. My fit is the TurfScore adjusted for you.', needs: 'signin' },
+        { title: 'What it learns', text: 'Every door you knock and every appointment you book and close teaches TurfScope which kinds of turf work for you: home age, income, oil, language, county and more. The days you log in the KPI Scorecard count too. My fit is the TurfScore adjusted for you.', needs: 'signin' },
         { title: 'Learning at first', text: 'Until you have about 200 doors logged, My fit uses the team\'s pattern and says Learning. Keep logging every knock and it becomes yours.', needs: 'signin' },
         { title: 'See it', text: 'Target, Color the map by, My fit. The card shows Your fit with the reasons (for example + Before 1940 homes). Your name button, then What works for you, lists what works and what is harder for you.', show: '#targetBtn', needs: 'signin' },
         { title: 'Faded turf', text: 'On the My fit map, turf a teammate claimed or knocked in the last two weeks is faded and labeled with their name, so you don\'t double-knock.', needs: 'signin' },
@@ -132,7 +133,20 @@
       id: 'mystuff', title: 'My stuff', minutes: 1,
       steps: [
         { title: 'Open it', text: 'Tap your name at the top right.', show: '#acctBtn', needs: 'signin' },
-        { title: 'What\'s inside', text: 'Appointments (Mine or Team) that need an update and upcoming ones, My results with close rates, Where I book most, What works for you, My turf, My come-backs and interested, and Team today (the scoreboard).', needs: 'signin' },
+        { title: 'What\'s inside', text: 'Appointments (Mine or Team) that need an update and upcoming ones, My results with close rates, Where I book most, My scorecard by turf (from the KPI Scorecard), What works for you, My turf, My come-backs and interested, and Team today (the scoreboard).', needs: 'signin' },
+      ],
+    },
+    {
+      id: 'scorecard', title: 'The KPI Scorecard', minutes: 3,
+      steps: [
+        { title: 'What it is', text: 'The KPI Scorecard is the setters\' daily numbers app. It is a separate website your team admin gives you. You use it on its own, at the end of each work day (Monday to Saturday). TurfScope and the scorecard are not linked buttons; they are connected by the data.' },
+        { title: 'Why it matters', text: 'TurfScope helps you pick turf. The scorecard tracks what happened at the doors: how many answered, talked, heard the pitch and set. Put together, they show which turf works for you at every step, not just where appointments landed. Later this becomes your history in the TurfScope CRM.' },
+        { title: 'How they connect', text: 'Sign in to the scorecard with your TurfScope email and password. For each day, pick the turf you worked: your saved TurfScope turf shows first, or find it by zip code. Your numbers save into the same database as TurfScope, so they show up in TurfScope by themselves.' },
+        { title: 'What you enter each day', text: 'Doors knocked, doors answered, connections, pitches, appointments set, warm leads and how many of them set, callbacks and how many of them set, appointments sat, deals closed, and your commission. Leave a box blank if you don\'t know; blank is not zero.' },
+        { title: 'What it shows you', text: 'Your rates: door answer, connection, pitch, appointment set, warm lead set, callback set, sit and close rate, each with a good or needs-work range and a tip. It flags numbers that don\'t add up (more answers than doors). The Week tab has totals, the door-to-close funnel and how you compare to last week.' },
+        { title: 'End-of-day reflection', text: 'Five questions: biggest win, where you lost prospects, the top objection, warm leads to follow up tomorrow, and one thing to improve. No homeowner names, phone numbers or emails.' },
+        { title: 'Who can see it', text: 'Only you can see and change your days. Gio can read everyone\'s (the Team tab, with downloads) but can\'t change them. Other reps never see your numbers. Claude access is an optional private link that lets Claude read your own days; it is off unless you turn it on, and turning it off kills the link.' },
+        { title: 'Where it shows in TurfScope', text: 'Open a tract you worked: the card shows Scorecard here with your days, doors and rates for that turf. Your name button shows My scorecard by turf, best turf first. And My fit learns from your scorecard numbers too, so your own map gets sharper the more days you log.', show: '#acctBtn', needs: 'signin' },
       ],
     },
     {
@@ -150,6 +164,7 @@
         { title: 'See the whole team', text: 'Team appts and the Team switch in My stuff show everyone\'s appointments. Saved, then Team shows everyone\'s saved turf.', show: '#teamApptBtn', needs: 'signin' },
         { title: 'View as a rep', text: 'Target, Color the map by, My fit, then Whose fit map: pick any rep to see their map and recommend turf that suits them.', show: '#targetBtn', needs: 'signin' },
         { title: 'Admin undo', text: 'Gio (admin) can undo anyone\'s knock, area change, note, tag or appointment update.', needs: 'signin' },
+        { title: 'Team scorecard', text: 'As admin you see every rep\'s KPI Scorecard numbers in TurfScope: one line per rep on each tract card, and Team scorecard by turf under your name button. The scorecard site\'s own Team tab has the weekly view and downloads.', needs: 'signin' },
         { title: 'Where the team books', text: 'Color the map by Appointments with Team on shows the hot spots. My stuff, Where the team books most ranks tracts by closes.', needs: 'signin' },
       ],
     },

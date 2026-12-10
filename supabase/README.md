@@ -82,6 +82,7 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 - You (admin) can read everyone's days, but can't change them.
 - `scorecard_tract_kpis` gives per rep, per tract: doors, answer rate, connection rate, appointments per 100 doors and sit rate. A day with a blank number is left out of that rate (blank is not zero).
 - Adding a rep later is the same as always: create their login (step 3) and add one row to `reps` with their email (step 4). The scorecard works for them right away.
+- TurfScope shows these numbers by itself: **Scorecard here** on a tract card and **My scorecard by turf** in My stuff (you see everyone's), and My fit learns from them. The two sites never link to each other; they share this database.
 
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:

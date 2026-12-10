@@ -202,6 +202,11 @@ t('My fit: each rep learns which turf works for them; small samples stay put; ne
   assert.ok(top[0] < top[1] && top[1] < 100, 'great tracts still rank apart instead of all reading 100');
   assert.deepEqual([...strengths(reps.Matt, cfg).good.map((x) => x.id)].slice(0, 2).sort(), ['home_age_band:pre1940', 'oil:high']);
   const now = Date.parse('2026-10-25T12:00:00Z');
+  // KPI scorecard numbers fold in: larger number wins (same doors in both apps), scorecard-only turf added, no toes stamp
+  const merged = ctxF.TurfFit.mergeScorecard([{ rep: 'Matt', tract: 'OLD1', doors: 300, appts: 24, closed: 8, last_knock_at: '2026-10-01T00:00:00Z' }],
+    [{ rep: 'Matt', tract: 'OLD1', knocked: 250, appts_set: 30, sat: 20, closed: 5 }, { rep: 'Matt', tract: 'NEW9', knocked: 90, appts_set: 4, sat: 2, closed: 1 }]);
+  assert.deepEqual([...merged.map((r) => `${r.tract}:${r.doors}:${r.appts}:${r.closed}`)], ['OLD1:300:30:8', 'NEW9:90:4:1']);
+  assert.equal(merged[1].last_knock_at, null, 'private scorecard turf never triggers toes warnings');
   const recent = recentOthers([{ rep: 'Kai', tract: 'T', doors: 42, last_knock_at: '2026-10-22T15:00:00Z' }, { rep: 'Gio', tract: 'T', doors: 9, last_knock_at: '2026-09-01T15:00:00Z' },
     { rep: 'Matt', tract: 'T', doors: 5, last_knock_at: '2026-10-24T15:00:00Z' }], 'T', 'Matt', now, cfg.recent_days);
   assert.deepEqual([...recent.map((r) => `${r.rep}:${r.doors}`)], ['Kai:42']);                // not me, not 7 weeks ago
@@ -278,6 +283,7 @@ t('training: every part of the app has a lesson, and every "Show me" points at a
   // Every part of TurfScope is covered (add a lesson here when a feature is added).
   for (const need of ['start', 'map', 'card', 'target', 'color', 'best', 'fit', 'turf', 'tags', 'walk', 'knock', 'search', 'pins', 'appts', 'mystuff', 'street', 'leaders'])
     assert.ok(ids.includes(need), `there is a lesson for ${need}`);
+  assert.ok(ids.includes('scorecard'), 'there is a lesson for the KPI scorecard');
   const text = lessons.flatMap((l) => l.steps.map((st) => st.text)).join(' ');
   for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Come back', 'Hide done', 'View as'.split(' ')[0]])
     assert.ok(text.includes(label), `training mentions ${label}`);
@@ -969,6 +975,22 @@ await at('appointment outcomes: anyone updates, newest wins, delay moves the tim
   clock += 60000;
   matt.setApptStatus(a.client_id, 'sat_no_sign'); await matt.flush(); await gio.loadTeam();
   assert.equal(gio.appts()[0].status, 'sat_no_sign');
+});
+await at('KPI scorecard numbers: a rep sees only their own, the admin sees everyone', async () => {
+  const sb = makeTeam();
+  const day = (repId, d, tract, n) => sb.tables.scorecard_days.push({ rep_id: repId, day: d, tract, knocked: n, answered: n / 4, connections: n / 8, pitches: n / 10, appts_set: 2, sat: 1, closed: 0 });
+  day(2, '2026-12-07', TR, 120); day(2, '2026-12-08', TR, 80);        // Matt, two days in one tract
+  day(5, '2026-12-08', '36081019500', 100);                           // Kai
+  const matt = app(sb, memoryStorage()); await matt.signIn('matt@x.com', 'pw-matt');
+  const mine = await matt.loadScorecard();
+  assert.equal(mine.length, 1, 'Matt sees only his own scorecard turf');
+  assert.deepEqual([...[mine[0].rep, mine[0].days, mine[0].knocked, mine[0].appts_set, mine[0].door_answer_rate]], ['Matt', 2, 200, 4, 25]);
+  assert.equal(matt.scorecard(), mine);
+  const gio = app(sb, memoryStorage()); await gio.signIn('gio@x.com', 'pw-gio');
+  assert.deepEqual([...(await gio.loadScorecard()).map((r) => r.rep)].sort(), ['Kai', 'Matt'], 'the admin sees everyone');
+  const before011 = app({ ...sb, fetch: (u, o) => (u.includes('scorecard_tract_kpis') ? Promise.resolve(new Response('{}', { status: 404 })) : sb.fetch(u, o)) }, memoryStorage());
+  await before011.signIn('matt@x.com', 'pw-matt');
+  assert.equal(await before011.loadScorecard(), null);
 });
 await at('My fit data: doors, appointments and closes per rep per tract; empty before 008 is run', async () => {
   const sb = makeTeam();

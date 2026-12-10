@@ -495,6 +495,19 @@
   try { if (storage.getItem('ts.apptView') === 'team') apptView = 'team'; } catch (e) { /* private mode */ }
   const shownAppts = () => (apptView === 'team' ? K.appts() : (K.myAppts ? K.myAppts() : []));
   const shownApptsIn = (tract) => shownAppts().filter((a) => a.tract === String(tract));
+  // KPI scorecard numbers (a separate site that saves into the same database). The database returns
+  // only my own rows; the admin gets everyone's.
+  const scoreRows = () => (K.scorecard && K.scorecard()) || [];
+  const scoreIn = (tract) => scoreRows().filter((r) => r.tract === String(tract));
+  const dayLabel = (d) => { const [y, m, dd] = String(d).split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+  const scoreText = (r) => [
+    `${r.days} day${Number(r.days) === 1 ? '' : 's'}`,
+    r.knocked != null ? `${Number(r.knocked).toLocaleString()} doors` : null,
+    r.door_answer_rate != null ? `${Math.round(r.door_answer_rate)}% answer` : null,
+    r.connection_rate != null ? `${Math.round(r.connection_rate)}% connection` : null,
+    r.appts_per_100_doors != null ? `${Number(r.appts_per_100_doors).toFixed(1)} appts per 100 doors` : null,
+    r.sit_rate != null ? `${Math.round(r.sit_rate)}% sit` : null,
+  ].filter(Boolean).join(' · ');
   const REPCOLOR = Object.fromEntries(((appCfg && appCfg.reps) || []).map((r) => [r.name, r.color]));
   const repColor = (name) => REPCOLOR[name] || '#374151';
   const TURF = Object.fromEntries(((appCfg && appCfg.turf_statuses) || []).map((x) => [x.key, x]));
@@ -547,8 +560,8 @@
   const fitOn = () => !!FIT && canKnock() && Array.isArray(K.repResults && K.repResults());
   const fitWho = () => fitView.as || (K.me() && K.me().name);
   function profiles() {
-    const rows = K.repResults();
-    if (fitModel.rows !== rows) fitModel = { rows, profiles: FIT.buildProfiles(rows || [], (g) => propsBy.get(g), PERSONAL), cache: new Map() };
+    const rows = K.repResults(), sc = K.scorecard ? K.scorecard() : null;   // TurfScope results + KPI scorecard numbers
+    if (fitModel.rows !== rows || fitModel.sc !== sc) fitModel = { rows, sc, profiles: FIT.buildProfiles(FIT.mergeScorecard(rows || [], sc || []), (g) => propsBy.get(g), PERSONAL), cache: new Map() };
     return fitModel.profiles;
   }
   function fitOf(p, who = fitWho()) {
@@ -831,7 +844,9 @@
     const apptLine = apptView === 'team'
       ? `<div class="meta" style="margin-bottom:10px">Team: <b>${ap.length}</b> appointment${ap.length === 1 ? '' : 's'} booked here${ap.length ? ` (${Object.entries(byRep).map(([r, n]) => `${esc(r)} ${n}`).join(', ')})` : ''}${outcomeText ? `<br>${outcomeText}` : ''}</div>`
       : `<div class="meta" style="margin-bottom:10px">You booked <b>${ap.length}</b> appointment${ap.length === 1 ? '' : 's'} here${outcomeText ? `<br>${outcomeText}` : ''}</div>`;
-    box.innerHTML = `${apptLine}<h4>${sv ? 'Saved turf' : 'Save turf'}</h4>${saveHtml}<h4>Turf</h4><div>${who}</div>
+    const sr = scoreIn(p.geoid);
+    const scoreLine = sr.length ? `<div class="meta" style="margin-bottom:10px;font-size:13px"><b>Scorecard here</b> <span>(from the KPI scorecard)</span>${sr.map((r) => `<br>${me.is_admin || sr.length > 1 ? `<b style="color:${repColor(r.rep)}">${esc(r.rep)}</b>: ` : 'You: '}${esc(scoreText(r))}${r.last_day ? ` · last worked ${esc(dayLabel(r.last_day))}` : ''}`).join('')}</div>` : '';
+    box.innerHTML = `${apptLine}${scoreLine}<h4>${sv ? 'Saved turf' : 'Save turf'}</h4>${saveHtml}<h4>Turf</h4><div>${who}</div>
       <div class="turfrow">${Object.values(TURF).map((x) => `<button data-turf="${esc(x.key)}" class="${cur === x.key ? 'cur' : ''}" title="${esc(x.hint)}">${esc(x.key === 'claimed' && (!t || t.rep !== me.name || cur !== 'claimed') ? 'Claim' : x.label)}</button>`).join('')}</div>
       ${t && (t.mine || me.is_admin) ? '<button class="btn ghost" id="turfUndo">Undo last area change</button>' : ''}`;
     box.querySelectorAll('[data-turf]').forEach((b) => (b.onclick = () => {
@@ -1079,7 +1094,7 @@
   // Team-wide: who has which turf, and the pins. Redraw the map only when that changes.
   let teamSig = '';
   // Anything that changes what the map draws: turf, pins, appointments.
-  const teamSignature = () => [...K.allTurf().values()].map((t) => t.tract + t.status + t.rep).join() + '|' + K.pins().map((n) => n.client_id).join() + '|' + K.appts().map((a) => a.client_id + a.status + (a.when_at || '')).join() + '|' + ((K.repResults && K.repResults()) || []).map((r) => r.rep + r.tract + r.doors + r.appts + r.closed + r.last_knock_at).join();
+  const teamSignature = () => [...K.allTurf().values()].map((t) => t.tract + t.status + t.rep).join() + '|' + K.pins().map((n) => n.client_id).join() + '|' + K.appts().map((a) => a.client_id + a.status + (a.when_at || '')).join() + '|' + ((K.repResults && K.repResults()) || []).map((r) => r.rep + r.tract + r.doors + r.appts + r.closed + r.last_knock_at).join() + '|' + scoreRows().map((r) => r.rep + r.tract + r.knocked + r.appts_set).join();
   function syncTeam() {
     if (!canKnock()) return;
     K.loadSaved().then(() => { paintAcct(); paintSaved(); }).catch(() => { /* offline */ });
@@ -1088,6 +1103,7 @@
       if (sig !== teamSig) { teamSig = sig; render(); }
     }).catch(() => { /* offline */ });
     if (FIT && K.loadRepResults) K.loadRepResults().then(() => paintAcct()).catch(() => { /* offline: keep the last copy */ });
+    if (K.loadScorecard) K.loadScorecard().then(() => { if (cardOpen && document.getElementById('sheet').classList.contains('open')) paintTractTeam(cardOpen); }).catch(() => { /* offline */ });
   }
 
   // Pull the team's latest knocks and notes for the open walk list.
@@ -1548,6 +1564,7 @@
         <div class="section"><h4>${apptView === 'team' ? 'Team' : 'My'} upcoming appointments</h4><div id="apptList" class="mine-list"></div></div>
         <div class="section"><h4>${apptView === 'team' ? 'Team results' : 'My results'}</h4><div id="apptStats" class="meta"></div></div>
         <div class="section"><h4>${apptView === 'team' ? 'Where the team books most' : 'Where I book most'}</h4><div id="apptTop" class="mine-list"></div></div>
+        <div class="section" id="scoreTurfBox" style="display:none"><h4 id="scoreTurfTitle">My scorecard by turf</h4><div id="scoreTurf" class="mine-list"></div></div>
         <div class="section" id="fitBox" style="display:none"><h4>What works for you</h4><div id="fitStrengths" class="mine-list fitlist"></div></div>
         <div class="section"><h4>My turf</h4><div id="myTurf" class="mine-list"></div></div>
         <div class="section"><h4>My come-backs &amp; interested</h4><div id="myFollow" class="mine-list meta">Loading…</div></div>
@@ -1595,6 +1612,13 @@
       const ac = document.getElementById('apptColor');
       if (ac) ac.onclick = () => { state.colorBy = 'appts'; closeAll(); paintTarget(); render(); toast(apptView === 'team' ? 'Map colored by team appointments' : 'Map colored by your appointments'); };
       document.querySelectorAll('#acctBody [data-av]').forEach((b) => (b.onclick = () => { setApptView(b.dataset.av); openAcct(); }));
+      // KPI scorecard by turf: best appointments per 100 doors first. Tap one to open that tract.
+      const sc = scoreRows().slice().sort((x, y) => (Number(y.appts_per_100_doors) || 0) - (Number(x.appts_per_100_doors) || 0) || (Number(y.knocked) || 0) - (Number(x.knocked) || 0));
+      document.getElementById('scoreTurfBox').style.display = sc.length ? '' : 'none';
+      document.getElementById('scoreTurfTitle').textContent = me.is_admin ? 'Team scorecard by turf' : 'My scorecard by turf';
+      document.getElementById('scoreTurf').innerHTML = sc.slice(0, 15).map((r) => { const f = featBy(r.tract); const pp = f ? f.properties : null;
+        return `<div class="item" data-go="${esc(r.tract)}"><div class="a">${me.is_admin ? `<b style="color:${repColor(r.rep)}">${esc(r.rep)}</b> · ` : ''}${pp ? `${esc(pp.county_name)} · tract ${esc(r.tract.slice(5))}` : esc(r.tract)}<small>${esc(scoreText(r))}</small></div></div>`; }).join('');
+      document.querySelectorAll('#scoreTurf [data-go]').forEach((x) => (x.onclick = () => goTract(x.dataset.go)));
       K.repStats().then((rows) => {
         const box = document.getElementById('scoreBox'); if (!box) return;
         box.outerHTML = `<table class="score-table"><tr><th>Rep</th><th class="n">Knocks</th><th class="n">Booked</th><th class="n">Turf</th><th class="n">All-time booked</th></tr>
