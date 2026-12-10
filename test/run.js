@@ -253,6 +253,41 @@ t('no emojis in the app or its settings (Giovani asked for none)', () => {
     assert.equal(i, -1, `${f}:${i + 1} has an emoji`);
   }
 });
+t('training: every part of the app has a lesson, and every "Show me" points at a real control', () => {
+  const ctxT = {};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'm3-map', 'training.js'), 'utf8'), { window: ctxT });
+  const { lessons, summary } = ctxT.TurfTraining;
+  const html = fs.readFileSync(path.join(ROOT, 'm3-map', 'index.html'), 'utf8');
+  assert.match(html, /<script src="training\.js"><\/script>/, 'the page loads the lessons');
+  const ids = lessons.map((l) => l.id);
+  assert.equal(new Set(ids).size, ids.length, 'lesson ids are unique');
+  for (const l of lessons) {
+    assert.ok(l.title && l.minutes > 0 && l.steps.length >= 2, `lesson ${l.id} has a title, minutes and at least 2 steps`);
+    for (const st of l.steps) {
+      assert.ok(st.title && st.text && st.text.length < 420, `${l.id}: every step has a short title and text`);
+      assert.ok(!st.needs || st.needs === 'signin', `${l.id}: needs is 'signin' or nothing`);
+      if (!st.show) continue;
+      const m = st.show.match(/^([#.])([A-Za-z][\w-]*)$/);
+      assert.ok(m, `${l.id}: Show me uses a plain #id or .class (${st.show})`);
+      const found = m[1] === '#'
+        ? html.includes(`id="${m[2]}"`) || html.includes(`.id = '${m[2]}'`)
+        : new RegExp(`class="[^"]*\\b${m[2]}\\b`).test(html);
+      assert.ok(found, `${l.id}: Show me target ${st.show} exists in index.html`);
+    }
+  }
+  // Every part of TurfScope is covered (add a lesson here when a feature is added).
+  for (const need of ['start', 'map', 'card', 'target', 'color', 'best', 'fit', 'turf', 'tags', 'walk', 'knock', 'search', 'pins', 'appts', 'mystuff', 'street', 'leaders'])
+    assert.ok(ids.includes(need), `there is a lesson for ${need}`);
+  const text = lessons.flatMap((l) => l.steps.map((st) => st.text)).join(' ');
+  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Come back', 'Hide done', 'View as'.split(' ')[0]])
+    assert.ok(text.includes(label), `training mentions ${label}`);
+  const s0 = summary([]);
+  assert.deepEqual([s0.done, s0.total, s0.next], [0, lessons.length, 'start']);
+  const s1 = summary(['start', 'map', 'gone-lesson']);
+  assert.deepEqual([s1.done, s1.next], [2, 'card'], 'unknown ids are ignored; next is the first not done');
+  assert.equal(summary(ids).next, null);
+  assert.ok(s0.minutes >= 10);
+});
 t('PLUTO bct2020 → GEOID', () => {
   assert.equal(plutoTractGeoid('4012300'), '36081012300');
   assert.equal(plutoTractGeoid('4000100.0'), '36081000100');

@@ -94,6 +94,9 @@ Paste `supabase/010_more_outcomes.sql` and press **Run** (once). It adds **Sat, 
 Heads-up: the home-screen app and Safari keep separate logins. Sign in inside the home-screen app.
 
 ## Day to day
+
+New reps: tap your name (or Sign in) → **Training: how to use TurfScope**. It walks through every part of the app on the phone, at their own pace.
+
 - **Pick turf:** tap a tract → **Claim**. The map outlines it in your color with your name (Ash purple, Matt teal, Kai pink, Gio brown). **Finished** makes it dashed; **Avoid** makes it dark dotted; **Open** releases it. Any rep can change any area. "Undo last area change" takes back your own.
 - **Knock:** open the walk list → tap a house → pick a status. "Come back" asks when. The black bar has **Undo** for 6 seconds; later use "Undo last knock" in the house's sheet.
 - **Appointments:** tap **Booked** on a house and the app asks to pin the appointment (time and a note are optional; **Skip** is one tap). Or use the pin button → **Appointment** to drop one anywhere. Appointments are small dots in the booking rep's color (an amber ring means it needs an update); zoomed out, the ones in the same area merge into a number bubble you can tap to zoom in. By default you see **your own** appointments (pins, tract card counts, **My stuff** lists, **My results**, **Where I book most**); tap the **Team appts** chip in the header (or the Mine / Team switch at the top of My stuff) to see the whole team's. Target → Color the map by → **Appointments** shows the hot spots. No homeowner names or phone numbers in the note.

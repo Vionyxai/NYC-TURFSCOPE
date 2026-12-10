@@ -172,6 +172,33 @@
   .toast.show { display: flex; }
   .toast span { flex: 1; }
   .toast button { border: 0; background: transparent; color: var(--bg); font: inherit; font-weight: 700; padding: 8px; text-decoration: underline; }
+  /* Training (m3-map/training.js) */
+  .panel header .chip { position: relative; }
+  .panel header .chip::after { content: ''; position: absolute; inset: -8px 0; }
+  .train-intro { font-size: 16px; line-height: 1.45; margin: 12px 0; }
+  .train-progress { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; margin: 6px 0 14px; }
+  .train-progress i { display: block; height: 100%; background: #15803d; }
+  .train-item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 2px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 16px; }
+  .train-item .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; position: relative; }
+  .train-item.done .tick { background: #15803d; border-color: #15803d; }
+  .train-item.done .tick::after { content: ''; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .train-item .t { flex: 1; }
+  .train-item small { display: block; color: var(--muted); font-size: 13px; }
+  .train-step h2 { font-size: 21px; margin: 14px 0 8px; }
+  .train-step p { font-size: 17px; line-height: 1.5; margin: 0 0 14px; }
+  .train-nav { display: flex; gap: 8px; margin-top: 18px; }
+  .train-nav .btn { flex: 1; }
+  .train-dots { display: flex; gap: 6px; margin: 10px 0 0; }
+  .train-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .train-dots i.on { background: var(--accent); }
+  @keyframes trainPulse { 0%, 100% { box-shadow: 0 0 0 3px #f59e0b; } 50% { box-shadow: 0 0 0 9px rgba(245, 158, 11, .35); } }
+  .train-ring { animation: trainPulse 1s ease-in-out 5; border-radius: 12px; }
+  .train-return { position: fixed; left: 50%; top: 55%; transform: translate(-50%, -50%); z-index: 1300; display: none;   /* mid-map: clear of the header, buttons and legend */
+    min-height: 44px; padding: 10px 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font: inherit; font-size: 16px; font-weight: 700; box-shadow: var(--shadow); }
+  .train-return.show { display: block; }
+  .train-prompt { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 1250; display: none;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); font-size: 16px; }
+  .train-prompt.show { display: block; }
 </style>
 </head>
 <body>
@@ -246,6 +273,20 @@
 </div>
 <div class="toast" id="toast"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 
+<div class="panel" id="trainPanel" role="dialog" aria-label="Training">
+  <header>
+    <button class="chip" id="trainBack">‹ Back</button>
+    <div class="title" id="trainTitle">Training</div>
+    <button class="chip" id="trainClose">Close</button>
+  </header>
+  <div class="list" id="trainBody"></div>
+</div>
+<button class="train-return" id="trainReturn">Back to training</button>
+<div class="train-prompt" id="trainPrompt">
+  <b>New to TurfScope?</b>
+  <div style="margin:6px 0 10px">Take the short training: every part of the app, step by step, at your own pace.</div>
+  <div class="train-nav" style="margin-top:0"><button class="btn ghost" id="trainLater">Later</button><button class="btn" id="trainStart">Start training</button></div>
+</div>
 <div class="panel" id="panel">
   <header>
     <button class="chip" id="panelBack">‹ Back</button>
@@ -268,6 +309,7 @@
 <script src="team.js"></script>
 <script src="search.js"></script>
 <script src="fit.js"></script>
+<script src="training.js"></script>
 <script>
 (async function () {
   if (typeof L === 'undefined') { document.getElementById('meta').textContent = 'Map failed to load — check your connection and refresh'; return; }
@@ -1471,6 +1513,7 @@
           <div class="err" id="loginErr"></div>
           <button class="btn" type="submit" id="loginBtn">Sign in</button>
         </form>
+        <button class="btn ghost" id="acctTrain">New here? Take the training</button>
         <button class="btn ghost" id="acctClose">Close</button>${tip}`;
       document.getElementById('loginForm').onsubmit = async (e) => {
         e.preventDefault();
@@ -1497,6 +1540,7 @@
       body.innerHTML = `
         <div class="row"><div class="title">${esc(me.name)}${me.is_admin ? ' <span class="badge">admin</span>' : ''}</div></div>
         <div class="meta">${esc(K.email())}</div>
+        <button class="btn ghost" id="acctTrain" style="margin-top:10px">Training: how to use TurfScope</button>
         <div class="warn" style="margin-top:10px">${n ? `<b>${n} knock${n === 1 ? '' : 's'} waiting to sync.</b> They're saved on this phone and go up as soon as you have signal.` : 'All knocks synced.'}</div>
         ${n ? '<button class="btn" id="acctSync">Sync now</button>' : ''}
         <div class="section"><h4>Appointments</h4><div class="seg apptview" style="margin-top:4px"><button data-av="mine" class="${apptView === 'mine' ? 'on' : ''}">Mine</button><button data-av="team" class="${apptView === 'team' ? 'on' : ''}">Team</button></div></div>
@@ -1561,6 +1605,8 @@
     if (out) out.onclick = async () => { try { await K.signOut(); closeAll(); state.mine = false; setApptView('mine', true); render(); renderIfWalk(); } catch (ex) { toast(ex.message); } };
     const close = document.getElementById('acctClose');
     if (close) close.onclick = closeAll;
+    const tr = document.getElementById('acctTrain');
+    if (tr) tr.onclick = () => { closeAll(); openTraining(); };
     document.getElementById('sheet').classList.remove('open');
     document.getElementById('targetSheet').classList.remove('open');
     document.getElementById('acctSheet').classList.add('open');
@@ -1584,6 +1630,90 @@
     document.getElementById('fitColor').onclick = () => { fitView.as = null; closeAll(); showFit(); toast('Map colored by your fit · faded = a teammate is working it'); };
   }
   acctBtn.onclick = openAcct;
+
+  // ---------- Training (lessons in m3-map/training.js) ----------
+  // A full-screen panel: lesson list, then one step at a time. "Show me" closes it, scrolls to the real
+  // control and rings it; "Back to training" returns to the same step. Progress is saved on this phone.
+  const TR = window.TurfTraining || { lessons: [], summary: () => ({ done: 0, total: 0, next: null, minutes: 0 }) };
+  const train = { lesson: null, step: 0 };
+  const trainDone = () => { try { return JSON.parse(storage.getItem('ts.trainDone') || '[]'); } catch (e) { return []; } };
+  const setTrainDone = (ids) => { try { storage.setItem('ts.trainDone', JSON.stringify(ids)); } catch (e) { /* private mode */ } };
+  const trainSeen = () => { try { storage.setItem('ts.trainSeen', '1'); } catch (e) { /* private mode */ } document.getElementById('trainPrompt').classList.remove('show'); };
+  function openTraining(lessonId, step) {
+    trainSeen();
+    document.getElementById('trainReturn').classList.remove('show');
+    train.lesson = lessonId || null; train.step = step || 0;
+    paintTraining();
+    document.getElementById('trainPanel').classList.add('open');
+  }
+  function closeTraining() { document.getElementById('trainPanel').classList.remove('open'); }
+  function paintTraining() {
+    const body = document.getElementById('trainBody');
+    const done = new Set(trainDone());
+    const L = TR.lessons.find((l) => l.id === train.lesson);
+    if (!L) {
+      const sum = TR.summary([...done]);
+      const next = TR.lessons.find((l) => l.id === sum.next);
+      document.getElementById('trainTitle').textContent = 'Training';
+      body.innerHTML = `<div class="train-intro">Go through these on your own, in any order. About ${sum.minutes} minutes in all.</div>
+        <div class="meta" style="font-size:14px">${sum.done} of ${sum.total} done</div>
+        <div class="train-progress"><i style="width:${sum.total ? Math.round((sum.done / sum.total) * 100) : 0}%"></i></div>
+        ${next ? `<button class="btn" data-lesson="${esc(next.id)}">${sum.done ? 'Continue' : 'Start'}: ${esc(next.title)}</button>` : '<div class="train-intro"><b>All done.</b> Open any lesson again whenever you need it.</div>'}
+        <div style="margin-top:10px">${TR.lessons.map((l, i) => `<div class="train-item${done.has(l.id) ? ' done' : ''}" data-lesson="${esc(l.id)}" role="button">
+          <span class="tick"></span><span class="t">${i + 1}. ${esc(l.title)}<small>${l.minutes} min${l.leaders ? ' · Leaders' : ''}${done.has(l.id) ? ' · done' : ''}</small></span></div>`).join('')}</div>
+        <button class="btn ghost" id="trainReset" style="margin-top:14px">Start over</button>`;
+      body.querySelectorAll('[data-lesson]').forEach((x) => (x.onclick = () => { train.lesson = x.dataset.lesson; train.step = 0; paintTraining(); body.scrollTop = 0; }));
+      document.getElementById('trainReset').onclick = () => { setTrainDone([]); paintTraining(); };
+      return;
+    }
+    const i = TR.lessons.indexOf(L);
+    const st = L.steps[Math.min(train.step, L.steps.length - 1)];
+    const last = train.step >= L.steps.length - 1;
+    const locked = st.needs === 'signin' && !canKnock();
+    document.getElementById('trainTitle').textContent = L.title;
+    body.innerHTML = `<div class="train-step">
+        <div class="meta" style="font-size:14px;margin-top:12px">Lesson ${i + 1} of ${TR.lessons.length}${L.leaders ? ' · Leaders' : ''} · step ${train.step + 1} of ${L.steps.length}</div>
+        <div class="train-dots">${L.steps.map((_, k) => `<i class="${k === train.step ? 'on' : ''}"></i>`).join('')}</div>
+        <h2>${esc(st.title)}</h2>
+        <p>${esc(st.text)}</p>
+        ${locked ? '<div class="warn" style="font-size:15px">Sign in first to use this: tap Sign in at the top right.</div>' : ''}
+        ${st.show ? `<button class="btn ghost" id="trainShow">Show me</button>` : ''}
+        <div class="train-nav"><button class="btn ghost" id="trainPrev">${train.step ? 'Back' : 'All lessons'}</button><button class="btn" id="trainNext">${last ? (i < TR.lessons.length - 1 ? 'Done, next lesson' : 'Finish training') : 'Next'}</button></div>
+      </div>`;
+    document.getElementById('trainPrev').onclick = () => { if (train.step) train.step--; else train.lesson = null; paintTraining(); };
+    document.getElementById('trainNext').onclick = () => {
+      if (!last) { train.step++; paintTraining(); return; }
+      const d = new Set(trainDone()); d.add(L.id); setTrainDone([...d]);
+      const nxt = TR.lessons[i + 1];
+      if (nxt) { train.lesson = nxt.id; train.step = 0; toast(`Lesson done: ${L.title}`); }
+      else { train.lesson = null; toast('Training finished'); }
+      paintTraining();
+    };
+    const sh = document.getElementById('trainShow');
+    if (sh) sh.onclick = () => showMe(st);
+  }
+  // Point at the real control: close everything, scroll to it, ring it for a few seconds.
+  function showMe(st) {
+    const sel = st.needs === 'signin' && !canKnock() ? '#acctBtn' : st.show;
+    const el = document.querySelector(sel);
+    closeTraining();
+    closeAll();
+    ['sheet', 'targetSheet', 'searchSheet'].forEach((id) => document.getElementById(id).classList.remove('open'));
+    document.getElementById('panel').classList.remove('open');
+    document.getElementById('trainReturn').classList.add('show');
+    if (!el || !el.getClientRects().length) { toast(st.needs === 'signin' ? 'Sign in first: tap Sign in at the top right' : 'Open it from the map, then come back to training'); return; }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('train-ring'); void el.offsetWidth; el.classList.add('train-ring');
+    setTimeout(() => el.classList.remove('train-ring'), 5200);
+    if (sel !== st.show) toast('Sign in first: tap Sign in at the top right');
+  }
+  document.getElementById('trainBack').onclick = () => { if (train.lesson) { train.lesson = null; paintTraining(); } else closeTraining(); };
+  document.getElementById('trainClose').onclick = closeTraining;
+  document.getElementById('trainReturn').onclick = () => openTraining(train.lesson, train.step);
+  document.getElementById('trainStart').onclick = () => openTraining();
+  document.getElementById('trainLater').onclick = trainSeen;
+  // First visit on this phone: offer the training once.
+  try { if (!storage.getItem('ts.trainSeen') && TR.lessons.length) setTimeout(() => document.getElementById('trainPrompt').classList.add('show'), 1200); } catch (e) { /* private mode */ }
   document.getElementById('savedBtn').onclick = openSaved;
   document.getElementById('mineBtn').onclick = (e) => {
     state.mine = !state.mine; e.target.classList.toggle('on', state.mine); render();
