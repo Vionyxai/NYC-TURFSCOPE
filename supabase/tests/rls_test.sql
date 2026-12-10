@@ -320,6 +320,7 @@ insert into scorecard_days (day, knocked) values ('2026-12-07', 80);
 do $$ begin
   assert (select count(*) from scorecard_days) = 1, 'Ash sees only their own days';
   assert (select count(*) from scorecard_tract_kpis) = 0, 'Ash sees no one else''s tract numbers';
+  assert (select count(*) from scorecard_team_days()) = 0, 'a plain rep gets nothing from the team view';
 end $$;
 update scorecard_days set knocked = 0 where rep_id = (select id from reps where name = 'Matt');
 delete from scorecard_days where rep_id = (select id from reps where name = 'Matt');
@@ -327,17 +328,39 @@ select pg_temp.fails($q$update scorecard_days set rep_id = (select id from reps 
 reset role;
 select pg_temp.as_user('gio@x.com');
 do $$ begin
-  assert (select count(*) from scorecard_days) = 3, 'admin reads every rep''s days';
-  assert (select knocked from scorecard_days where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')) = 100, 'other reps could not change Matt''s day';
+  assert (select count(*) from scorecard_days) = 0, 'admins can''t read other reps'' days directly (013)';
+  assert (select count(*) from scorecard_team_days()) = 3, 'admin reads every rep''s days through the team view';
+  assert (select count(*) from scorecard_team_days('2026-12-07')) = 3, 'one week at a time';
+  assert (select knocked from scorecard_team_days() where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')) = 100, 'other reps could not change Matt''s day';
+  assert (select win is null and not reflections_shared from scorecard_team_days() where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')), 'reflections are private by default';
   assert (select count(*) from scorecard_tract_kpis where rep = 'Matt') = 1, 'admin sees per-tract numbers';
 end $$;
 update scorecard_days set knocked = 1;
 delete from scorecard_days;
-do $$ begin assert (select sum(knocked) from scorecard_days) = 240, 'admin can read but not change or delete'; end $$;
+do $$ begin assert (select sum(knocked) from scorecard_team_days()) = 240, 'admin can read but not change or delete'; end $$;
+select pg_temp.fails($q$insert into scorecard_prefs (rep_id, share_reflections) values ((select id from reps where name = 'Matt'), true)$q$, 'share someone else''s reflections');
+reset role;
+-- 013: Matt shares his reflections; admins see them, and only while it's on
+select pg_temp.as_user('matt@x.com');
+insert into scorecard_prefs (share_reflections) values (true) on conflict (rep_id) do update set share_reflections = excluded.share_reflections;
+reset role;
+select pg_temp.as_user('gio@x.com');
+do $$ begin
+  assert (select win from scorecard_team_days() where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')) = 'Booked two on the corner', 'shared: admins can read them';
+  assert (select count(*) from scorecard_prefs) = 0, 'admins can''t read other reps'' switches directly';
+end $$;
+reset role;
+select pg_temp.as_user('matt@x.com');
+update scorecard_prefs set share_reflections = false;
+reset role;
+select pg_temp.as_user('gio@x.com');
+do $$ begin assert (select win is null from scorecard_team_days() where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')), 'turned off: private again'; end $$;
 reset role;
 set role anon;
 select pg_temp.fails('select 1 from scorecard_days', 'anon read scorecard');
 select pg_temp.fails('select 1 from scorecard_tract_kpis', 'anon read scorecard kpis');
+select pg_temp.fails('select * from scorecard_team_days()', 'anon read the team view');
+select pg_temp.fails('select * from scorecard_prefs', 'anon read switches');
 reset role;
 
 -- 011: Claude access link: one rep's days, read-only, gone when turned off

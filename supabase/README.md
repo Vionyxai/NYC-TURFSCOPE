@@ -87,6 +87,9 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 ## Step 4l: more admins
 `supabase/012_more_admins.sql` makes Matt, Kai and Ash admins like Gio (already applied). Admins can undo anyone's entries and read every rep's KPI scorecard days, including reflections. To take it away from one person: `update public.reps set is_admin = false where name = 'Matt';`
 
+## Step 4m: private reflections
+`supabase/013_reflections_private.sql` keeps each rep's end-of-day reflections private. Admins still see every rep's scorecard numbers (through `scorecard_team_days()` and `scorecard_tract_kpis`), but a rep's five reflection answers come back blank unless that rep turns on **Share my reflections with admins** on their scorecard Week tab. Saved in `scorecard_prefs`, off by default.
+
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
    - **Project URL**, like `https://abcd1234.supabase.co`
