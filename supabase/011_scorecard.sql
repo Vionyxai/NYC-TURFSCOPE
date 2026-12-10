@@ -7,6 +7,8 @@
 --                         they worked that day, and the 5 end-of-day reflection answers.
 --   scorecard_tract_kpis  per rep, per tract: totals and knocking rates, for turf fit.
 --                         Read-only. No reflections in it.
+--   scorecard_shares      a rep's optional private read-only link for Claude ("Claude access"
+--                         in the scorecard). Off by default; turning it off deletes the link.
 --
 -- Who can see what:
 --   - Each rep sees and edits only their own days. Other reps can't see them.
@@ -117,3 +119,57 @@ create or replace view public.scorecard_tract_kpis with (security_invoker = true
 revoke all on public.scorecard_days, public.scorecard_tract_kpis from anon, authenticated;
 grant select, insert, update, delete on public.scorecard_days to authenticated;
 grant select on public.scorecard_tract_kpis to authenticated;
+
+-- ---------- Claude access (optional, per rep) ----------
+-- A rep can turn on a private link so Claude can read their own scorecard days.
+-- The link holds a 64-character random code. Nobody can list codes; the only way in is
+-- scorecard_shared(code), which returns that one rep's days and nothing else, read-only.
+-- Turning it off deletes the code, so the old link stops working at once.
+create table if not exists public.scorecard_shares (
+  rep_id     smallint primary key references public.reps (id),
+  code       text not null unique check (code ~ '^[0-9a-f]{64}$'),
+  created_at timestamptz not null default now()
+);
+alter table public.scorecard_shares enable row level security;   -- no policies: only the functions below touch it
+revoke all on public.scorecard_shares from anon, authenticated;
+
+create or replace function public.scorecard_share_on() returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare me smallint := public.my_rep_id(); c text;
+begin
+  if me is null then raise exception 'not on the team' using errcode = '42501'; end if;
+  c := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into public.scorecard_shares (rep_id, code) values (me, c)
+  on conflict (rep_id) do update set code = excluded.code, created_at = now();
+  return c;
+end $$;
+
+create or replace function public.scorecard_share_code() returns text
+language sql stable security definer set search_path = public as $$
+  select code from public.scorecard_shares where rep_id = public.my_rep_id()
+$$;
+
+create or replace function public.scorecard_share_off() returns void
+language sql volatile security definer set search_path = public as $$
+  delete from public.scorecard_shares where rep_id = public.my_rep_id()
+$$;
+
+create or replace function public.scorecard_shared(code text) returns table (
+  day date, week date, tract text, zip text,
+  knocked integer, answered integer, connections integer, pitches integer, appts_set integer,
+  warm integer, warm_set integer, callbacks integer, cb_set integer, sat integer, closed integer,
+  commission numeric, win text, lost text, objection text, followups text, improve text)
+language sql stable security definer set search_path = public as $$
+  select d.day, d.week, d.tract, d.zip, d.knocked, d.answered, d.connections, d.pitches, d.appts_set,
+         d.warm, d.warm_set, d.callbacks, d.cb_set, d.sat, d.closed, d.commission,
+         d.win, d.lost, d.objection, d.followups, d.improve
+  from public.scorecard_shares s
+  join public.reps r on r.id = s.rep_id and r.active
+  join public.scorecard_days d on d.rep_id = s.rep_id
+  where scorecard_shared.code ~ '^[0-9a-f]{64}$' and s.code = scorecard_shared.code
+  order by d.day
+$$;
+
+revoke all on function public.scorecard_share_on(), public.scorecard_share_code(), public.scorecard_share_off(), public.scorecard_shared(text) from public, anon, authenticated;
+grant execute on function public.scorecard_share_on(), public.scorecard_share_code(), public.scorecard_share_off() to authenticated;
+grant execute on function public.scorecard_shared(text) to anon, authenticated;

@@ -338,6 +338,34 @@ select pg_temp.fails('select 1 from scorecard_days', 'anon read scorecard');
 select pg_temp.fails('select 1 from scorecard_tract_kpis', 'anon read scorecard kpis');
 reset role;
 
+-- 011: Claude access link: one rep's days, read-only, gone when turned off
+select pg_temp.as_user('matt@x.com');
+select set_config('test.code', scorecard_share_on(), false);
+do $$ begin
+  assert scorecard_share_code() = current_setting('test.code'), 'the rep can read back their own link';
+  assert length(current_setting('test.code')) = 64, 'long random code';
+end $$;
+select pg_temp.fails('select * from scorecard_shares', 'reps can''t list share codes');
+reset role;
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert scorecard_share_code() is null, 'Ash has no link and can''t see Matt''s'; end $$;
+reset role;
+set role anon;
+do $$ begin
+  assert (select count(*) from scorecard_shared(current_setting('test.code'))) = 2, 'the link reads Matt''s two days without signing in';
+  assert (select count(*) from scorecard_shared('0000000000000000000000000000000000000000000000000000000000000000')) = 0, 'a wrong code reads nothing';
+  assert (select count(*) from scorecard_shared('%')) = 0, 'a wildcard reads nothing';
+end $$;
+select pg_temp.fails('select * from scorecard_shares', 'anon list share codes');
+select pg_temp.fails('select scorecard_share_on()', 'anon make a link');
+reset role;
+select pg_temp.as_user('matt@x.com');
+select scorecard_share_off();
+reset role;
+set role anon;
+do $$ begin assert (select count(*) from scorecard_shared(current_setting('test.code'))) = 0, 'turning it off kills the old link'; end $$;
+reset role;
+
 -- Someone leaves the team
 update reps set active = false where name = 'Matt';
 select pg_temp.as_user('matt@x.com');
