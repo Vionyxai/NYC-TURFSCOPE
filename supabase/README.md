@@ -90,8 +90,8 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 ## Step 4m: private reflections
 `supabase/013_reflections_private.sql` keeps each rep's end-of-day reflections private. Admins still see every rep's scorecard numbers (through `scorecard_team_days()` and `scorecard_tract_kpis`), but a rep's five reflection answers come back blank unless that rep turns on **Share my reflections with admins** on their scorecard Week tab. Saved in `scorecard_prefs`, off by default.
 
-## Step 4l: deals cancelled and installed on the scorecard
-Paste `supabase/012_scorecard_cancel_install.sql` and press **Run** (once; safe to run twice). It adds **Deals cancelled** and **Deals installed** to each scorecard day. Nothing is deleted.
+## Step 4n: deals cancelled and installed on the scorecard
+Paste `supabase/014_scorecard_cancel_install.sql` and press **Run** (once; safe to run twice). It adds **Deals cancelled** and **Deals installed** to each scorecard day. Nothing is deleted.
 
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
