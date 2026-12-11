@@ -307,6 +307,13 @@ do $$ begin
   assert (select (days, knocked, door_answer_rate, appts_per_100_doors, sit_rate) = (2::bigint, 160::bigint, 43.8, 3.75, 75.0)
           from scorecard_tract_kpis where tract = '36081019400'), 'tract rates skip days with a blank number';
 end $$;
+-- 012: deals cancelled and installed save, blank stays blank, negatives refused
+insert into scorecard_days (day, cancelled, installed) values ('2026-12-11', 1, null);
+do $$ begin
+  assert (select (cancelled, installed is null) = (1, true) from scorecard_days where day = '2026-12-11'), 'cancelled saved, blank installed stays blank';
+end $$;
+delete from scorecard_days where day = '2026-12-11';
+select pg_temp.fails($q$insert into scorecard_days (day, installed) values ('2026-12-11', -1)$q$, 'negative installs');
 select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-13', 5)$q$, 'Sunday is not a work day');
 select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-09', -1)$q$, 'negative count');
 select pg_temp.fails($q$insert into scorecard_days (day, tract) values ('2026-12-09', '123')$q$, 'bad tract');

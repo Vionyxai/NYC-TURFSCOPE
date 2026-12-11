@@ -1,0 +1,59 @@
+-- 012: two more numbers on the setter scorecard: deals cancelled and deals installed.
+-- Logged on the day the cancel or install happened (it may be weeks after the close).
+-- Blank stays blank, same as every other scorecard number. Run once in the Supabase SQL
+-- Editor after 011. Safe to run twice. Nothing is deleted.
+
+alter table public.scorecard_days add column if not exists cancelled integer check (cancelled between 0 and 100000);
+alter table public.scorecard_days add column if not exists installed integer check (installed between 0 and 100000);
+
+-- Per-tract view: same columns as 011, plus the two new totals at the end.
+create or replace view public.scorecard_tract_kpis with (security_invoker = true) as
+  select r.name as rep,
+         d.tract,
+         count(*)                as days,
+         min(d.day)              as first_day,
+         max(d.day)              as last_day,
+         sum(d.knocked)          as knocked,
+         sum(d.answered)         as answered,
+         sum(d.connections)      as connections,
+         sum(d.pitches)          as pitches,
+         sum(d.appts_set)        as appts_set,
+         sum(d.sat)              as sat,
+         sum(d.closed)           as closed,
+         round(100.0 * sum(d.answered)    filter (where d.answered    is not null and d.knocked   is not null)
+                / nullif(sum(d.knocked)   filter (where d.answered    is not null and d.knocked   is not null), 0), 1) as door_answer_rate,
+         round(100.0 * sum(d.connections) filter (where d.connections is not null and d.answered  is not null)
+                / nullif(sum(d.answered)  filter (where d.connections is not null and d.answered  is not null), 0), 1) as connection_rate,
+         round(100.0 * sum(d.appts_set)   filter (where d.appts_set   is not null and d.knocked   is not null)
+                / nullif(sum(d.knocked)   filter (where d.appts_set   is not null and d.knocked   is not null), 0), 2) as appts_per_100_doors,
+         round(100.0 * sum(d.sat)         filter (where d.sat         is not null and d.appts_set is not null)
+                / nullif(sum(d.appts_set) filter (where d.sat         is not null and d.appts_set is not null), 0), 1) as sit_rate,
+         sum(d.cancelled)        as cancelled,
+         sum(d.installed)        as installed
+  from public.scorecard_days d
+  join public.reps r on r.id = d.rep_id
+  where d.tract is not null
+  group by r.name, d.tract;
+revoke all on public.scorecard_tract_kpis from anon, authenticated;
+grant select on public.scorecard_tract_kpis to authenticated;
+
+-- The Claude link returns the two new numbers too. Its columns change, so it is rebuilt.
+drop function if exists public.scorecard_shared(text);
+create function public.scorecard_shared(code text) returns table (
+  day date, week date, tract text, zip text,
+  knocked integer, answered integer, connections integer, pitches integer, appts_set integer,
+  warm integer, warm_set integer, callbacks integer, cb_set integer, sat integer, closed integer,
+  cancelled integer, installed integer,
+  commission numeric, win text, lost text, objection text, followups text, improve text)
+language sql stable security definer set search_path = public as $$
+  select d.day, d.week, d.tract, d.zip, d.knocked, d.answered, d.connections, d.pitches, d.appts_set,
+         d.warm, d.warm_set, d.callbacks, d.cb_set, d.sat, d.closed, d.cancelled, d.installed, d.commission,
+         d.win, d.lost, d.objection, d.followups, d.improve
+  from public.scorecard_shares s
+  join public.reps r on r.id = s.rep_id and r.active
+  join public.scorecard_days d on d.rep_id = s.rep_id
+  where scorecard_shared.code ~ '^[0-9a-f]{64}$' and s.code = scorecard_shared.code
+  order by d.day
+$$;
+revoke all on function public.scorecard_shared(text) from public, anon, authenticated;
+grant execute on function public.scorecard_shared(text) to anon, authenticated;
