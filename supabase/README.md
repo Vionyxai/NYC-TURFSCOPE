@@ -93,6 +93,9 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 ## Step 4n: deals cancelled and installed on the scorecard
 Paste `supabase/014_scorecard_cancel_install.sql` and press **Run** (once; safe to run twice). It adds **Deals cancelled** and **Deals installed** to each scorecard day. Nothing is deleted.
 
+## Step 4o: Christian joins
+Paste `supabase/015_add_christian.sql` and press **Run** (once). Then create his login (step 3) and link his email (step 4). He's a rep, not an admin.
+
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
    - **Project URL**, like `https://abcd1234.supabase.co`

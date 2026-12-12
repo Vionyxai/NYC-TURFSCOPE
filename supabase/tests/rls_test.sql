@@ -20,10 +20,10 @@ update reps set email = 'matt@x.com'  where name = 'Matt';
 update reps set email = 'gio@x.com'   where name = 'Gio';
 
 do $$ begin
-  assert (select count(*) from reps) = 5, 'three seeded + Kai + Ash';
-  assert (select string_agg(name, ',' order by id) from reps where active) = 'Matt,Gio,Kai,Ash', 'active reps after 004 and 009';
+  assert (select count(*) from reps) = 6, 'three seeded + Kai + Ash + Christian';
+  assert (select string_agg(name, ',' order by id) from reps where active) = 'Matt,Gio,Kai,Ash,Christian', 'active reps after 004, 009 and 015';
   assert (select not active from reps where name = 'Cody'), 'Cody deactivated, row kept for history';
-  assert (select string_agg(name, ',' order by id) from reps where is_admin and active) = 'Matt,Gio,Kai,Ash', 'everyone on the team is an admin after 012';
+  assert (select string_agg(name, ',' order by id) from reps where is_admin and active) = 'Matt,Gio,Kai,Ash', 'Matt, Gio, Kai and Ash are admins after 012; Christian (015) is a rep';
 end $$;
 -- The tests below check the rules for a plain rep vs an admin, so put Gio back as the only admin for them.
 update reps set is_admin = (name = 'Gio');
@@ -105,7 +105,7 @@ delete from knocks where rep_id = (select id from reps where name = 'Ash');
 do $$ begin
   assert (select count(*) from knocks where rep_id = (select id from reps where name = 'Ash')) = 0, 'admin removed Ash''s knock';
   assert (select booked from rep_stats where rep = 'Matt') = 1, 'rep_stats booked';
-  assert (select count(*) from rep_stats) = 4, 'rep_stats lists the team';
+  assert (select count(*) from rep_stats) = 5, 'rep_stats lists the team (Christian included)';
 end $$;
 reset role;
 

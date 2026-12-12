@@ -452,7 +452,7 @@ t('Supabase SQL matches config/team.json (reps, statuses, follow-ups)', () => {
       for (const [, name] of names.matchAll(/'([^']+)'/g)) { const r = active.find((x) => x.name === name); if (r) r.admin = true; }
   }
   assert.deepEqual(active, team.reps.map(({ name, admin }) => ({ name, admin })));
-  assert.deepEqual(team.reps.map((r) => r.name), ['Matt', 'Gio', 'Kai', 'Ash']);
+  assert.deepEqual(team.reps.map((r) => r.name), ['Matt', 'Gio', 'Kai', 'Ash', 'Christian']);
   const lists = (col) => [...sql.matchAll(new RegExp(`${col} in \\(([^)]+)\\)`, 'g'))].map((m) => [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
   assert.deepEqual(lists('status'), [team.knock_statuses.map((x) => x.key), team.turf_statuses.map((x) => x.key)]);
   assert.deepEqual(lists('followup'), [team.followups.map((x) => x.key)]);

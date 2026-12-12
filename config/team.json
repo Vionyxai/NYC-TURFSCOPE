@@ -20,6 +20,11 @@
       "name": "Ash",
       "admin": true,
       "color": "#7c3aed"
+    },
+    {
+      "name": "Christian",
+      "admin": false,
+      "color": "#16a34a"
     }
   ],
   "knock_statuses": [
