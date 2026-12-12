@@ -31,5 +31,20 @@
     return [...new Set(out.filter((s) => s.replace(/, NY$/, '').length >= 4))];
   }
 
-  root.TurfSearch = { cleanAddress, searchVariants };
+  // NYC GeoSearch (the backup when the NYS locator is down) answers in GeoJSON. Turn it into the
+  // same shape the NYS locator gives: { address, location: { x: lon, y: lat }, score 0-100 }.
+  function fromGeoSearch(json) {
+    return ((json && json.features) || []).filter((f) => f && f.geometry && Array.isArray(f.geometry.coordinates))
+      .map((f) => {
+        const p = f.properties || {};
+        const zip = p.postalcode ? ` ${p.postalcode}` : '';
+        const place = p.borough || p.locality || '';
+        const address = p.name && place ? `${p.name}, ${place}, NY${zip}` : (p.label || p.name || '');
+        return { address, location: { x: f.geometry.coordinates[0], y: f.geometry.coordinates[1] },
+          score: Math.round((p.confidence == null ? 0 : p.confidence) * 100) };
+      })
+      .filter((c) => c.address);
+  }
+
+  root.TurfSearch = { cleanAddress, searchVariants, fromGeoSearch };
 })(typeof window !== 'undefined' ? window : globalThis);

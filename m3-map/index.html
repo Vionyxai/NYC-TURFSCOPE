@@ -1066,17 +1066,42 @@
     if (!GEO) { err.textContent = 'Search isn’t set up.'; return; }
     if (q.length < 4) { err.textContent = 'Type a house number and street.'; return; }
     out.innerHTML = '<div class="meta">Searching…</div>';
-    // Try the cleaned address, then simpler versions, until the locator finds something.
-    let cands = [];
-    try {
-      for (const text of tries) {
+    // Ask a service, giving up after timeout_seconds; a bad status or a non-JSON page counts as a failure.
+    const getJson = async (url) => {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), (GEO.timeout_seconds || 8) * 1000);
+      try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); }
+      finally { clearTimeout(timer); }
+    };
+    // Try the cleaned address, then simpler versions, until the NYS locator finds something.
+    // If it's down or finds nothing, NYC addresses go to the backup (NYC GeoSearch).
+    let cands = [], nysAnswered = false;
+    for (const text of tries) {
+      try {
         const params = new URLSearchParams({ SingleLine: text, outSR: '4326', maxLocations: String(GEO.max_results || 5), outFields: 'Score', f: 'json' });
         if (GEO.search_extent) params.set('searchExtent', JSON.stringify(GEO.search_extent));   // lon/lat box with spatialReference 4326
-        const j = await fetch(`${GEO.url}?${params}`).then((r) => r.json());
+        const j = await getJson(`${GEO.url}?${params}`);
+        if (j.error) throw new Error(j.error.message || 'locator error');
+        nysAnswered = true;
         cands = (j.candidates || []).filter((c) => c.score >= (GEO.min_score || 80) && c.location);
         if (cands.length) break;
-      }
-    } catch (ex) { out.innerHTML = ''; err.textContent = 'No signal: address search needs internet.'; return; }
+      } catch (ex) { if (ex.name === 'AbortError' || !navigator.onLine) break; }   // slow or offline: don't wait through every version
+    }
+    const FB = GEO.fallback;
+    if (!cands.length && FB && FB.url && window.TurfSearch && navigator.onLine !== false) {
+      try {
+        const j = await getJson(`${FB.url}?${new URLSearchParams({ text: tries[0], size: String(FB.size || 5) })}`);
+        // It only knows NYC: if a ZIP was typed, keep only matches in that ZIP so a Long Island address never lands on a lookalike NYC street.
+        const zip = (tries[0].match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1];
+        cands = window.TurfSearch.fromGeoSearch(j).filter((c) => c.score >= (FB.min_confidence || 0.8) * 100 && (!zip || c.address.endsWith(zip)));
+      } catch (ex) { /* backup down too: handled below */ }
+    }
+    // Only blame the signal when the phone says it's offline; otherwise the service is the problem.
+    if (!cands.length && (navigator.onLine === false || !nysAnswered)) {
+      out.innerHTML = '';
+      err.textContent = navigator.onLine === false ? 'No signal: address search needs internet.'
+        : 'The address service isn’t answering right now. Try again in a minute, or move the map yourself.';
+      return;
+    }
     const seen = new Set();
     // Same house listed twice (same name, or village vs town name at the same spot): keep the best-scored one.
     cands.sort((x, y) => y.score - x.score);

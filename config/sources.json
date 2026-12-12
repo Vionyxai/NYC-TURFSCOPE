@@ -138,7 +138,7 @@
     "credit": "CFPB / FFIEC, Home Mortgage Disclosure Act data (public domain)"
   },
   "geocoder": {
-    "note": "Address search in the map app: New York State's official address locator (NYS ITS), free, no key, covers NYC and Long Island. The phone sends the typed address straight to it. search_extent keeps matches near the turf (lon/lat box; it must carry spatialReference 4326 or the locator reads it in its own UTM coordinates and finds nothing); min_score drops weak guesses.",
+    "note": "Address search in the map app: New York State's official address locator (NYS ITS), free, no key, covers NYC and Long Island. The phone sends the typed address straight to it. search_extent keeps matches near the turf (lon/lat box; it must carry spatialReference 4326 or the locator reads it in its own UTM coordinates and finds nothing); min_score drops weak guesses. fallback: if the NYS locator fails or finds nothing, NYC addresses go to NYC Planning's GeoSearch (free, no key, the five boroughs only); min_confidence drops weak guesses. timeout_seconds: how long to wait for either service before giving up.",
     "url": "https://gisservices.its.ny.gov/arcgis/rest/services/Locators/Street_and_Address_Composite/GeocodeServer/findAddressCandidates",
     "max_results": 5,
     "min_score": 80,
@@ -151,7 +151,13 @@
         "wkid": 4326
       }
     },
-    "near_house_metres": 60
+    "near_house_metres": 60,
+    "timeout_seconds": 8,
+    "fallback": {
+      "url": "https://geosearch.planninglabs.nyc/v2/search",
+      "size": 5,
+      "min_confidence": 0.8
+    }
   },
   "street_view": {
     "note": "See a house or block before knocking: links that open Google Maps (the app on iPhone, if installed) at a spot. Free, no API key. {lat} and {lon} are filled in by the map. street_url opens Street View (if Google has imagery nearby, it snaps to the closest photo); aerial_url opens the satellite view to see the block layout.",

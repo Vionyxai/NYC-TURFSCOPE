@@ -170,6 +170,18 @@ t('address search: pasted addresses cleaned, simpler fallbacks tried', () => {
   assert.equal(cleanAddress('12 Columbus Ave, Valley Stream, NY US'), '12 Columbus Ave, Valley Stream, NY');
   assert.equal(cleanAddress('9 Nimbus Rd'), '9 Nimbus Rd');
   assert.deepEqual([...searchVariants('  ')], []);
+  // Backup service (NYC GeoSearch): GeoJSON is lon, lat; confidence 0-1 becomes a 0-100 score.
+  const { fromGeoSearch } = ctx2.TurfSearch;
+  const gs = fromGeoSearch({ features: [
+    { geometry: { coordinates: [-73.7621, 40.6681] }, properties: { name: '134-20 Springfield Blvd', borough: 'Queens', postalcode: '11413', confidence: 0.92, label: '134-20 Springfield Blvd, Queens, New York, NY, USA' } },
+    { geometry: { coordinates: [-73.9, 40.7] }, properties: { label: 'Somewhere, NY', confidence: 0.5 } },
+    { properties: { name: 'No geometry' } },
+  ] });
+  assert.equal(gs.length, 2);
+  assert.deepEqual({ ...gs[0], location: { ...gs[0].location } }, { address: '134-20 Springfield Blvd, Queens, NY 11413', location: { x: -73.7621, y: 40.6681 }, score: 92 });
+  assert.equal(gs[1].address, 'Somewhere, NY');
+  assert.equal(gs[1].score, 50);
+  assert.equal(fromGeoSearch(null).length, 0);
 });
 t('My fit: each rep learns which turf works for them; small samples stay put; new reps learn', () => {
   const ctxF = {};

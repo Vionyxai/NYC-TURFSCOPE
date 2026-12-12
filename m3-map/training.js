@@ -110,6 +110,7 @@
       steps: [
         { title: 'Search', text: 'Tap the magnifier and type an address (you can paste one from Apple Maps). Pick the right result.', show: '#searchBtn' },
         { title: 'Jump to the house', text: 'The map flies there and opens the tract card. Find this house in the walk list scrolls straight to that house.' },
+        { title: 'If search isn\'t answering', text: 'Search asks New York State\'s address service, with NYC\'s own as a backup for the five boroughs. If it says the address service isn\'t answering, your phone is fine: try again in a minute, or move the map to the block yourself. No signal only shows when your phone is really offline.' },
       ],
     },
     {
