@@ -91,8 +91,8 @@
       id: 'search', title: 'Finding an address', minutes: 1,
       steps: [
         { title: 'Search', text: 'Tap the magnifier and type the house number, street and town (you can paste an address from Apple Maps). Adding the ZIP helps.', show: '#searchBtn' },
-        { title: 'Exact or close', text: 'When there is one exact match, the map flies to the house and opens the tract card. When there isn\'t, you get a short list of close matches, each marked Exact match, Different house number, or Street only. Pick the right one; it never jumps to a different house on its own.' },
-        { title: 'Set appointment here', text: 'The card for the address you searched has a big Set appointment here button. Tap it, add the time and a note, and save. The appointment keeps the address you typed.', needs: 'signin' },
+        { title: 'Exact or close', text: 'When there is one exact match, the map flies to the house (a red dot). When there isn\'t, you get a short list of close matches, each marked Exact match, Different house number, or Street only. Pick the right one; it never jumps to a different house on its own.' },
+        { title: 'Book it right there', text: 'At the house, a small appointment tab opens under the map: pick the time, add a note if you want, and tap Save appointment. The appointment keeps the address you typed. Tract details opens the full card, which also has Set appointment here.', needs: 'signin' },
         { title: 'If search isn\'t answering', text: 'Search asks several address services in turn. If it says the address services aren\'t answering, your phone is fine: try again in a minute, or use the pin button to tap the spot yourself. No signal only shows when your phone is really offline.' },
       ],
     },
@@ -106,7 +106,7 @@
     {
       id: 'appts', title: 'Appointments', minutes: 3,
       steps: [
-        { title: 'Pin one', text: 'Fastest: search the address and tap Set appointment here. Or use the pin button, choose Appointment, then At my location or Tap a spot on the map.', show: '#searchBtn', needs: 'signin' },
+        { title: 'Pin one', text: 'Fastest: search the address and use the appointment tab that opens at the house. Or use the pin button, choose Appointment, then At my location or Tap a spot on the map.', show: '#searchBtn', needs: 'signin' },
         { title: 'On the map', text: 'Each appointment is a small dot in the booking rep\'s color. Zoomed out, the dots in one area merge into a number bubble; tap it to zoom in. An amber ring means it needs an update.', needs: 'signin' },
         { title: 'Yours or the team\'s', text: 'By default you see only your own appointments. Tap Team appts in the header to see the whole team\'s, and tap again to go back.', show: '#teamApptBtn', needs: 'signin' },
         { title: 'After the appointment', text: 'Tap the dot and tap what happened: Sat, Sat didn\'t sign, Credit fail, Closed, Delayed (pick the new time), Canceled, or Installed. Add a note if you want.', needs: 'signin' },

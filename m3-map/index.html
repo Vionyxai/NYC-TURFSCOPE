@@ -133,6 +133,12 @@
   input.when { width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); color: var(--fg); min-height: 44px; }
   .found { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: var(--chip); }
   .found .btn { margin-top: 8px; }
+  #hitSheet { max-height: 62%; }
+  #hitSheet .hit-head { display: flex; align-items: flex-start; gap: 10px; }
+  #hitSheet .hit-head .title { flex: 1; font-size: 17px; line-height: 1.25; }
+  #hitSheet .hit-head .chip { min-height: 44px; padding: 6px 14px; }
+  #hitSheet textarea.note { min-height: 56px; }
+  #hitSheet .lookrow { margin-top: 8px; }
   .fitline { margin: 8px 0 2px; font-size: 14px; }
   .fitline .toes, .item .toes { margin-top: 4px; color: #b45309; font-size: 13px; font-weight: 600; }
   .fitlist .item { cursor: default; }
@@ -264,6 +270,7 @@
   <div class="err" id="searchErr"></div>
   <div id="searchResults"></div>
 </div>
+<div class="sheet" id="hitSheet" aria-label="Appointment at this address"><div class="grab"></div><div id="hitBody"></div></div>
 <div class="toast" id="toast"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 
 <div class="panel" id="trainPanel" role="dialog" aria-label="Training">
@@ -721,6 +728,7 @@
   }
   function openSheet(p) {
     cardOpen = p;
+    document.getElementById('hitSheet').classList.remove('open');
     const fuel = p.fuel || {};
     const parts = p.parts || {};
     const w = summary.weights || {};
@@ -873,6 +881,7 @@
   const KIND_LABEL = { exact: 'Exact match', nearby: 'Different house number', street: 'Street only, not the house' };
   function openSearch() {
     document.getElementById('sheet').classList.remove('open');
+    closeHit();
     document.getElementById('searchSheet').classList.add('open');
     setTimeout(() => document.getElementById('searchInput').focus(), 50);
   }
@@ -899,9 +908,51 @@
     searchHit = { label, address: c.kind === 'exact' ? label : (TS ? TS.cleanAddress(typed) : typed), kind: c.kind || 'exact', lat, lon, geoid: f ? f.properties.geoid : null };
     if (searchMarker) searchMarker.remove();
     searchMarker = L.circleMarker([lat, lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }).addTo(map);
-    map.setView([lat, lon], 17);
-    if (f) openSheet(f.properties);
-    else toast('That address is outside TurfScope’s turf area.');
+    map.setView([lat, lon], 17, { animate: false });   // no animation: openHit then shifts the dot above the tab
+    openHit();
+  }
+  // The small appointment tab that opens over the map at a searched address: time, note, save.
+  // Tract details opens the full card; the map stays visible above the tab.
+  const closeHit = () => document.getElementById('hitSheet').classList.remove('open');
+  function openHit() {
+    const hit = searchHit;
+    if (!hit) return;
+    document.getElementById('sheet').classList.remove('open');
+    const f = hit.geoid ? data.features.find((x) => x.properties.geoid === hit.geoid) : null;
+    const p = f ? f.properties : null;
+    document.getElementById('hitBody').innerHTML = `
+      <div class="hit-head"><div class="title">${esc(hit.label)}</div><button class="chip" id="hitClose">Close</button></div>
+      <div class="meta">${p ? `${esc(p.county_name)} · tract ${esc(p.geoid.slice(5))} · TurfScore <b style="color:${colorFor(p.score)}">${p.score}</b>` : 'Outside TurfScope’s turf area'}</div>
+      ${hit.kind === 'exact' ? '' : `<div class="meta" style="color:#b45309;margin-top:4px">Close match only (${esc(KIND_LABEL[hit.kind] || '')}). The appointment keeps the address you typed: ${esc(hit.address)}. Check the red dot before you save.</div>`}
+      ${canKnock() ? `<label class="field" style="margin:10px 0 0">Appointment time (optional)<input class="when" type="datetime-local" id="hitWhen" min="${localNow()}"></label>
+        <textarea class="note" id="hitNote" maxlength="${NOTE_MAX}" placeholder="Note (optional), e.g. “Quote for 3 heads” — no names or phone numbers"></textarea>
+        <div class="err" id="hitErr"></div>
+        <button class="btn" id="hitSave">Save appointment</button>`
+        : '<button class="btn" id="hitSignIn" style="margin-top:10px">Sign in to set appointments</button>'}
+      <div class="lookrow">${p ? '<button class="btn ghost" id="hitCard">Tract details</button>' : ''}<a class="btn ghost" style="text-align:center;text-decoration:none" href="https://maps.apple.com/?daddr=${hit.lat},${hit.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
+    document.getElementById('hitClose').onclick = closeHit;
+    const card = document.getElementById('hitCard');
+    if (card) card.onclick = () => { closeHit(); openSheet(p); };
+    const si = document.getElementById('hitSignIn');
+    if (si) si.onclick = () => { closeHit(); openAcct(); };
+    const save = document.getElementById('hitSave');
+    if (save) save.onclick = () => {
+      const when = document.getElementById('hitWhen').value;
+      try {
+        K.addAppt({ tract: hit.geoid, address: hit.address, lat: hit.lat, lon: hit.lon, appt_at: when ? new Date(when).toISOString() : null, note: document.getElementById('hitNote').value });
+        toast(`Appointment pinned${when ? ` · ${fmtAppt(new Date(when).toISOString())}` : ''} · ${hit.address}`);
+        closeHit(); render(); drawOverlay();
+      } catch (ex) { document.getElementById('hitErr').textContent = ex.message; }
+    };
+    const sheet = document.getElementById('hitSheet');
+    sheet.classList.add('open');
+    // Keep the red dot in view: centered in the strip of map between the header and the tab (after the tab slides up).
+    setTimeout(() => {
+      const box = map.getContainer().getBoundingClientRect();
+      const visible = Math.min(box.height, sheet.getBoundingClientRect().top - box.top);
+      const pt = map.latLngToContainerPoint([hit.lat, hit.lon]);
+      map.panBy([0, Math.round(pt.y - Math.max(40, visible / 2))], { animate: false });
+    }, 260);
   }
   // Ask one service, giving up after timeout_seconds; a bad status or a non-JSON page counts as a failure.
   async function getJson(url) {
