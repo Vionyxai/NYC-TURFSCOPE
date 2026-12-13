@@ -11,7 +11,7 @@
     "ingest": "node m1-ingest/index.js",
     "score": "node m2-score/build-tracts.js",
     "walklists": "node m4-walklists/build.js",
-    "pipeline": "npm run ingest && npm run score && npm run walklists && npm run app-config",
+    "pipeline": "npm run ingest && npm run score && npm run app-config",
     "dev": "node scripts/serve.js",
     "test": "node test/run.js",
     "test:sql": "bash scripts/test-sql.sh",

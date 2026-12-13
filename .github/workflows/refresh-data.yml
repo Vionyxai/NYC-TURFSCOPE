@@ -1,4 +1,4 @@
-# Pulls live Census / NYC / NYS data, scores tracts, builds walk lists, and commits
+# Pulls live Census / NYC / NYS data, scores tracts, and commits
 # m3-map/data/ back to the branch. Vercel redeploys on that commit.
 # Run it from GitHub: Actions tab → Refresh data → Run workflow.
 name: Refresh data
@@ -25,13 +25,7 @@ jobs:
       - name: Summary
         run: |
           cat m3-map/data/summary.json
-          du -sh m3-map/data m3-map/data/walklists 2>/dev/null || true
-      - name: Upload office CSV
-        uses: actions/upload-artifact@v5
-        with:
-          name: walklists_all
-          path: exports/walklists_all.csv
-          if-no-files-found: ignore
+          du -sh m3-map/data 2>/dev/null || true
       - name: Commit map data
         run: |
           git config user.name "github-actions[bot]"

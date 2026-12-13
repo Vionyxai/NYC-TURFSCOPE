@@ -104,7 +104,7 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 3. Open it, tap **Sign in**, and enter the email and password from step 3. Reps stay signed in; nobody has to log in every morning.
 4. Tap the **locate** button (top right under +/−) and choose **Allow While Using App**.
    - If it was denied: Settings → Privacy & Security → Location Services → Safari Websites → While Using the App. Then reopen TurfScope.
-5. Test knock: open any Queens walk list, tap a house, tap **No answer**, then tap **Undo** in the black bar.
+5. Test it: tap the magnifier, search an address you know, tap **Set appointment here**, save, then open the dot and delete it.
 
 Heads-up: the home-screen app and Safari keep separate logins. Sign in inside the home-screen app.
 
@@ -113,15 +113,14 @@ Heads-up: the home-screen app and Safari keep separate logins. Sign in inside th
 New reps: tap your name (or Sign in) → **Training: how to use TurfScope**. It walks through every part of the app on the phone, at their own pace.
 
 - **Pick turf:** tap a tract → **Claim**. The map outlines it in your color with your name (Ash purple, Matt teal, Kai pink, Gio brown). **Finished** makes it dashed; **Avoid** makes it dark dotted; **Open** releases it. Any rep can change any area. "Undo last area change" takes back your own.
-- **Knock:** open the walk list → tap a house → pick a status. "Come back" asks when. The black bar has **Undo** for 6 seconds; later use "Undo last knock" in the house's sheet.
-- **Appointments:** tap **Booked** on a house and the app asks to pin the appointment (time and a note are optional; **Skip** is one tap). Or use the pin button → **Appointment** to drop one anywhere. Appointments are small dots in the booking rep's color (an amber ring means it needs an update); zoomed out, the ones in the same area merge into a number bubble you can tap to zoom in. By default you see **your own** appointments (pins, tract card counts, **My stuff** lists, **My results**, **Where I book most**); tap the **Team appts** chip in the header (or the Mine / Team switch at the top of My stuff) to see the whole team's. Target → Color the map by → **Appointments** shows the hot spots. No homeowner names or phone numbers in the note.
+- **Doors:** count them in the KPI scorecard at the end of the day. (House-by-house walk lists and knock buttons were taken out in December 2026.)
+- **Appointments:** search the address (magnifier) and tap **Set appointment here** on its card (time and a note are optional). Or use the pin button → **Appointment** to drop one at your location or anywhere you tap. Appointments are small dots in the booking rep's color (an amber ring means it needs an update); zoomed out, the ones in the same area merge into a number bubble you can tap to zoom in. By default you see **your own** appointments (pins, tract card counts, **My stuff** lists, **My results**, **Where I book most**); tap the **Team appts** chip in the header (or the Mine / Team switch at the top of My stuff) to see the whole team's. Target → Color the map by → **Appointments** shows the hot spots. No homeowner names or phone numbers in the note.
 - **After an appointment:** tap its pin (or tap it in **My stuff**) and tap what happened: **Sat**, **Sat, didn't sign**, **Credit fail**, **Closed**, **Delayed** (pick the new time), **Canceled** or **Installed**. Add an optional note. Every change is stamped with your name, kept in the appointment's **History**, and can be undone. Past appointments with no outcome show under **My appointments that need an update** and as "N need update" on your name button. **My results** (or **Team results**) in My stuff shows the close rate.
-- **Find an address:** tap the magnifier (top right of the map), type the house number and street (add the town if it's common), tap Search. The map flies there, opens that tract's card, and **Find this house in the walk list** jumps to the house.
+- **Find an address:** tap the magnifier (top right of the map), type the house number, street and town (the ZIP helps), tap Search. One exact match flies there and opens that tract's card. Otherwise you get close matches marked **Exact match**, **Different house number** or **Street only**; pick the right one.
 - **Area tags:** on a tract card, tap a suggestion ("+ Lots of dogs") or type your own (40 characters, no names or numbers). Everyone sees them with your name; × removes your own.
-- **Notes:** in a house's sheet (house notes), on a tract card (area notes), or tap the **pin** button (top right, under locate) to drop a pin at your location or anywhere you tap. Everyone sees them right away.
-- **My stuff:** tap your name, top right. It shows your claimed turf, your come-backs and interested houses (tap to jump there) and the team's numbers today. The **Mine** button shows only your turf on the map.
-- **No signal?** Keep going. Knocks, claims and notes save on the phone ("waiting to sync") and go up by themselves when signal returns. Signing out is blocked until everything has synced.
-- **Hide done** in a walk list hides Booked and Not interested houses.
+- **Notes:** on a tract card (area notes), or tap the **pin** button (top right, under locate) to drop a pin at your location or anywhere you tap. Everyone sees them right away.
+- **My stuff:** tap your name, top right. It shows your appointments, results, scorecard by turf, claimed turf and the team's numbers today. The **Mine** button shows only your turf on the map.
+- **No signal?** Keep going. Claims, notes and appointments save on the phone ("waiting to sync") and go up by themselves when signal returns. Signing out is blocked until everything has synced.
 - Teammates' changes show up within about a minute, or right away when you reopen the app.
 
 ## Office side (Supabase dashboard)

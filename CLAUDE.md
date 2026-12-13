@@ -10,8 +10,8 @@ Read `SPEC.md` before making product decisions. This file covers how to work in 
 npm test            # offline end-to-end test on fixture data — run after every change
 npm run ingest      # m1: pull ACS, TIGER, PLUTO, DAC → data/raw/   (needs network)
 npm run score       # m2: data/raw → m3-map/data/tracts.geojson + summary.json
-npm run walklists   # m4: NYC lot walk lists → m3-map/data/walklists/ + exports/
-npm run pipeline    # all three in order
+npm run walklists   # m4 (parked, not in the app since 2026-12): lot walk lists → exports/ only if you need them
+npm run pipeline    # ingest + score + app config
 npm run dev         # serve the map at http://localhost:3000
 npm run app-config  # config/supabase.json + team.json → m3-map/data/app.json (knock tracking on/off)
 npm run test:sql    # Supabase migration + RLS security tests on a throwaway local Postgres
@@ -53,7 +53,7 @@ Report what you changed and why after the first run.
 
 - `vercel.json` serves `m3-map/` as a static site. There's no build step on Vercel; the data is generated locally and committed.
 - Commit `m3-map/data/` (the generated map data). `data/raw/` and `exports/` are gitignored.
-- If `m3-map/data/walklists/` gets too big for comfort (>50 MB), switch to one JSON per borough-block or move lots to Supabase (planned for v2). Ask first.
+- Walk lists were taken out of the app (Giovani, 2026-12: pinning appointments had to be easier; reps count doors in the KPI scorecard). Don't publish `m3-map/data/walklists/` again without asking.
 - The deployed map is public to anyone with the URL. If Giovani wants it private, add Vercel password protection or a simple auth gate — ask which.
 
 ## Backlog (in order)
@@ -61,7 +61,7 @@ Report what you changed and why after the first run.
 1. First live run + verification above
 2. Tune `config/scoring.json` from real knock results (Giovani will supply). Financing-ready (HMDA + paid-off homes, `m1-ingest/hmda.js`, `scoring.json → financing`) is a filter only; it could become a My fit trait once there's knock data.
 3. Phase 2: set `areas.json → active_phase: 2` (Manhattan, Bronx, southern Westchester). Suffolk and Brooklyn moved into phase 1. A per-house "owner lives here" flag was looked at: NYC doesn't publish STAR by lot, and the senior/veteran/disabled exemptions in `muvi-b6kx` are personal data, so don't use them.
-4. Nassau/Suffolk block-group scoring (ACS supports it; TIGERweb has a block group layer). Long Island walk lists are built from the NYS assessment roll (`m1-ingest/li_parcels.js`).
+4. Nassau/Suffolk block-group scoring (ACS supports it; TIGERweb has a block group layer). (Walk lists, built from PLUTO and the NYS assessment roll in `m4-walklists/`, are parked.)
 5. ~~Knock tracking~~ built, plus turf claims, notes, pins, saved turfs (003), area tags (005), appointments (006), appointment outcomes (007), per-rep results for the My fit map (008), Ash joins (009), the Sat-didn't-sign / Credit-fail outcomes (010), the KPI scorecard's daily numbers (011; the scorecard is a separate site, repo `Vionyxai/SL-KPI-SCORECARD`, connected only by this database) every rep an admin (012) and private scorecard reflections that a rep can share with admins (013): `supabase/` (SQL + setup guide), `m3-map/team.js`. Needs the Supabase project URL + publishable key in `config/supabase.json`.
 6. `m5-freshness/` n8n jobs (see its README)
 

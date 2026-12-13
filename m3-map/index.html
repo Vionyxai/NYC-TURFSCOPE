@@ -97,16 +97,13 @@
   .group h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
   .group .row { gap: 8px; }
   .group .chip { padding: 9px 14px; font-size: 14px; }
-  .walkbar { padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .walkbar .meta { flex: 1; min-width: 120px; }
   .item .d { font-size: 12px; color: var(--muted); text-align: right; min-width: 52px; }
   .item .d a { display: block; margin-top: 2px; padding: 4px 0; }
   .panel .list { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   .item[data-w] { cursor: pointer; min-height: 56px; }
-  .kn { display: block; font-size: 12px; font-weight: 600; margin-top: 2px; }
   .acct { margin-left: 4px; }
   .acct.warn { border-color: #b45309; color: #b45309; }
-  #acctSheet, #knockSheet, #noteSheet { z-index: 1300; max-height: 88%; }
+  #acctSheet, #noteSheet { z-index: 1300; max-height: 88%; }
   textarea.note { display: block; width: 100%; min-height: 76px; margin-top: 6px; padding: 10px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--chip); color: var(--fg); font: inherit; font-size: 16px; resize: vertical; }
   .notes { margin: 8px 0; }
@@ -148,11 +145,8 @@
   .rep-label { background: transparent; border: 0; box-shadow: none; font: 700 11px/1 -apple-system, sans-serif; padding: 3px 6px; border-radius: 6px; color: #fff; white-space: nowrap; }
   .rep-label::before { display: none; }
   .mine-list .item { cursor: pointer; }
-  .snip { display: block; font-size: 12px; color: var(--fg); margin-top: 2px; }
   .savebox .fchips input[type=date] { font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); }
   .stage { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 4px; color: var(--muted); }
-  .item .go { border: 0; border-radius: 10px; padding: 10px 12px; min-height: 44px; font: inherit; font-weight: 700; background: var(--accent); color: var(--accent-fg); }
-  .row-hl { background: rgba(37, 99, 235, .12); }
   .field { display: block; margin: 10px 0; font-size: 13px; color: var(--muted); }
   .field input { display: block; width: 100%; margin-top: 4px; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--chip); color: var(--fg); font: inherit; font-size: 16px; }
@@ -260,7 +254,6 @@
 </div>
 
 <div class="sheet" id="acctSheet"><div class="grab"></div><div id="acctBody"></div></div>
-<div class="sheet" id="knockSheet"><div class="grab"></div><div id="knockBody"></div></div>
 <div class="sheet" id="noteSheet"><div class="grab"></div><div id="noteBody"></div></div>
 <div class="sheet" id="searchSheet"><div class="grab"></div>
   <div class="row"><div class="title">Find an address</div><button class="chip" id="searchClose">Close</button></div>
@@ -291,17 +284,7 @@
   <header>
     <button class="chip" id="panelBack">‹ Back</button>
     <div class="title" id="panelTitle"></div>
-    <button class="chip" id="csvBtn" style="display:none">CSV</button>
   </header>
-  <div class="walkbar" id="walkBar" style="display:none">
-    <div class="seg" id="walkSort">
-      <button data-s="walk" class="on">Walk order</button>
-      <button data-s="near">Nearest</button>
-    </div>
-    <button class="chip" id="oilOnly" style="display:none">Oil only</button>
-    <button class="chip" id="hideDone" style="display:none">Hide done</button>
-    <div class="meta" id="walkMeta"></div>
-  </div>
   <div class="list" id="panelList"></div>
 </div>
 
@@ -339,7 +322,7 @@
     return false;
   };
   const state = { util: 'all', dac: false, mine: false, min: 0, oils: new Set(), colorBy: 'score', bestSort: 'score', bestWorked: false, incomes: new Set(), homes: new Set(), ages: new Set(), sizes: new Set(), langs: new Set(), rets: new Set(), votes: new Set(), fins: new Set() };
-  let data, summary, walkIndex = {}, layer, currentList = null;
+  let data, summary, layer;
 
   const map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([40.72, -73.75], 11);
   L.control.zoom({ position: 'topright' }).addTo(map);
@@ -356,7 +339,6 @@
     document.getElementById('meta').textContent = 'No data yet — run npm run pipeline';
     return;
   }
-  try { walkIndex = await fetch('data/walklists/index.json').then((r) => (r.ok ? r.json() : {})); } catch (e) { walkIndex = {}; }
   let appCfg = null;
   try { appCfg = await fetch('data/app.json').then((r) => (r.ok ? r.json() : null)); } catch (e) { appCfg = null; }
 
@@ -411,12 +393,6 @@
   const apptColor = (n) => (n ? COLORS[APPT_BREAKS.filter((b) => n >= b).length] : '#e5e7eb');
   const fillFor = (p) => (state.colorBy === 'oil' ? oilColor(oilOf(p)) : state.colorBy === 'appts' ? apptColor(apptCount.get(p.geoid) || 0) : state.colorBy === 'fit' && fitOn() ? colorFor(fitOf(p).score) : colorFor(p.score));
   const homeLabel = (k) => (TG.home_age_bands.find((b) => b.key === k) || {}).label || '';
-  // Walk list: the house-level targets (home age, house size) filter each lot by its own facts.
-  const lotPasses = (r) => (!state.homes.size || state.homes.has(r.age)) && (!state.sizes.size || state.sizes.has(r.size)) && (!walk.oilOnly || r.fuel === 'oil');
-  // Walk-list files are { cols, rows } to stay small (see m4-walklists/build.js → packWalk).
-  const unpackWalk = (file) => (Array.isArray(file) ? file
-    : file.rows.map((r) => Object.fromEntries(file.cols.map((c, i) => [c, c === 'rental' ? r[i] === 1 : r[i]]))));
-  const FUEL_LABEL = { oil: 'Oil heat on record', gas: 'Gas heat', electric: 'Electric heat', propane: 'Propane heat', other: 'Other fuel' };
 
   // Homeowner age: the tract has more homeowners in the picked ages than the turf as a whole.
   function ageOK(p) {
@@ -541,9 +517,6 @@
   }
   const noteBox = (placeholder) => `<textarea class="note" maxlength="${NOTE_MAX}" placeholder="${esc(placeholder)}"></textarea>
     <div class="err"></div><button class="btn" data-save-note>Save note</button>`;
-  const STATUSES = (appCfg && appCfg.statuses) || [];
-  const STATUS = Object.fromEntries(STATUSES.map((x) => [x.key, x]));
-  const FOLLOW = Object.fromEntries(((appCfg && appCfg.followups) || []).map((x) => [x.key, x.label]));
   const canKnock = () => K.enabled && K.signedIn() && !!K.me();
   const fmtWhen = (iso) => {
     const d = new Date(iso); if (isNaN(d)) return '';
@@ -751,7 +724,7 @@
     const fuel = p.fuel || {};
     const parts = p.parts || {};
     const w = summary.weights || {};
-    const hasList = walkIndex[p.geoid];
+    const hit = searchHit && searchHit.geoid === p.geoid ? searchHit : null;
     document.getElementById('sheetBody').innerHTML = `
       <div class="row">
         <div class="score" style="color:${colorFor(p.score)}">${p.score}</div>
@@ -767,9 +740,10 @@
           </div>
         </div>
       </div>
+      ${hit ? foundBlock(hit) : ''}
       ${fitLine(p)}
       <div class="kv">
-        <div><span>1–4 unit homes</span>${p.homes.toLocaleString()}${p.homes_source === 'acs_est' ? ` <small class="meta">Census est.${hasList ? '; the walk list counts every address on the tax roll' : ''}</small>` : ''}</div>
+        <div><span>1–4 unit homes</span>${p.homes.toLocaleString()}${p.homes_source === 'acs_est' ? ' <small class="meta">Census est.</small>' : ''}</div>
         <div><span>Median income</span>${money(p.median_income)} ${p.income_band ? `<small class="meta">${esc(p.income_band)}</small>` : ''}</div>
         <div><span>Home age</span>${p.year_built ? `${esc(homeLabel(p.home_age_band))} <small class="meta">median ${p.year_built <= 1939 && p.homes_source !== 'pluto' ? '1939 or earlier' : p.year_built}</small>` : '—'}</div>
         <div><span>Built before 1980</span>${pct(p.pre1980)}</div>
@@ -781,7 +755,6 @@
         <div><span>Heat: oil / gas / elec</span>${pct(fuel.oil)} / ${pct(fuel.gas)} / ${pct(fuel.electric)}</div>
       </div>
       ${financingLine(p)}
-      ${searchHit && searchHit.geoid === p.geoid ? `<div class="found"><div><b>${esc(searchHit.address)}</b> is in this tract</div>${hasList ? '<button class="btn" id="findHouseBtn">Find this house in the walk list</button>' : ''}</div>` : ''}
       ${peopleBlock(p)}
       <div class="bars">
         <div class="meta" style="margin-bottom:4px">Why it scores ${p.score} out of 100</div>
@@ -791,28 +764,16 @@
       ${p.muni ? `<div class="warn"><b>${esc(p.muni.label)}</b> — a village-run electric utility, not PSEG LI — covers ${pct(p.muni.share)} of this tract. Homes there may not qualify for PSEG LI heat pump rebates. Check before knocking.</div>` : ''}
       ${p.estimated_from ? `<div class="meta">No Census survey data for this tract — numbers estimated from nearby tract ${esc(p.estimated_from.slice(5))}.</div>` : ''}
       ${p.gaps && p.gaps.length ? `<div class="meta">Missing data: ${esc(p.gaps.join(', '))}</div>` : ''}
-      ${hasList && canKnock() ? '<div class="meta" id="progLine" style="margin-top:8px">Team progress: loading…</div>' : ''}
       ${canKnock() ? `<div class="section" id="tagBox"></div><div class="section" id="turfBox"></div><div class="section" id="areaNotes"></div>` : ''}
-      ${((c) => lookLinks(c[0], c[1], searchHit && searchHit.geoid === p.geoid ? 'this address' : 'middle of the tract'))(searchHit && searchHit.geoid === p.geoid ? [searchHit.lat, searchHit.lon] : tractCenter(p.geoid))}
-      ${hasList
-        ? `<button class="btn" id="walkBtn">Walk list · ${hasList} homes</button>`
-        : `<div class="meta" style="margin-top:8px">No address-level list for this tract yet.</div>`}
+      ${((c) => lookLinks(c[0], c[1], hit ? 'this address' : 'middle of the tract'))(hit ? [hit.lat, hit.lon] : tractCenter(p.geoid))}
       <button class="btn ghost" id="closeSheet">Close</button>`;
     document.getElementById('sheet').classList.add('open');
     openedAt = Date.now();
     document.getElementById('closeSheet').onclick = () => { openedAt = 0; closeSheet(); };
-    if (hasList) document.getElementById('walkBtn').onclick = () => { if (!canKnock() || okToWork(p.geoid, 'Open the walk list')) openWalk(p); };
-    const fh = document.getElementById('findHouseBtn');
-    if (fh) fh.onclick = async () => { await openWalk(p); findHouse(); };
+    wireFound(hit);
     if (canKnock()) {
       paintTractTeam(p);
       K.loadTract(p.geoid).catch(() => { /* offline: show what we have */ });   // area notes + house statuses; the card repaints on arrival
-    }
-    if (hasList && canKnock()) {
-      K.tractProgress(p.geoid).then((g) => {
-        const el = document.getElementById('progLine');
-        if (el) el.textContent = `Team progress: ${g.knocked} of ${hasList} knocked · ${g.booked} booked · ${g.interested || 0} interested · ${g.come_back || 0} come back`;
-      }).catch(() => { const el = document.getElementById('progLine'); if (el) el.textContent = 'Team progress: offline'; });
     }
   }
   // Who has this area, the buttons to change it, and the team's notes about it.
@@ -867,7 +828,7 @@
     if (u) u.onclick = async () => { try { await K.undoTurf(p.geoid); paintTractTeam(p); render(); } catch (ex) { toast(`Couldn't undo: ${ex.message}`); } };
     const houseN = K.houseNotesInTract(p.geoid).length;
     nb.innerHTML = `<h4>Area notes</h4>${noteList(K.notesFor({ tract: p.geoid }), 'No notes on this area yet.')}
-      ${houseN ? `<div class="meta">${houseN} house note${houseN === 1 ? '' : 's'} in the walk list.</div>` : ''}
+      ${houseN ? `<div class="meta">${houseN} older house note${houseN === 1 ? '' : 's'} from the walk list days.</div>` : ''}
       ${noteBox('For the team, e.g. “HOA says no soliciting on Elm” — no names or phone numbers')}`;
     wireNotes(nb, () => ({ tract: p.geoid }), () => paintTractTeam(p));
     paintTags(p);
@@ -902,216 +863,111 @@
   let openedAt = 0;
   function closeSheet() { if (Date.now() - openedAt < 300) return; document.getElementById('sheet').classList.remove('open'); cardOpen = null; }
 
-  // ---------- Walk list ----------
-  const walk = { rows: [], shown: [], sort: 'walk', sortedAt: null, hideDone: false, oilOnly: false, geoid: null };
-  const metres = (a, b) => {
-    const k = Math.cos((a[0] * Math.PI) / 180);
-    return Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * k);
-  };
-  const fmtDist = (m) => (m < 160 ? `${Math.round(m * 3.281 / 10) * 10} ft` : `${(m / 1609.34).toFixed(m < 16093 ? 1 : 0)} mi`);
-  const walkOpen = () => document.getElementById('panel').classList.contains('open') && currentList != null;
-
-  const tag = (text, color) => `<span class="badge" style="border-color:${color};color:${color}">${esc(text)}</span>`;
-  function tags(r) {
-    let t = '';
-    if (r.fuel === 'oil') t += tag('oil on record', '#92400e');
-    else if (r.fuel && FUEL_LABEL[r.fuel]) t += tag(FUEL_LABEL[r.fuel], '#6b7280');
-    if (r.rental) t += tag('rental unit', '#b45309');
-    if (r.biz) t += tag(r.biz, '#7c3aed');
-    return t;
-  }
-
-  const knockLine = (r) => {
-    const k = K.latest(r.bbl);
-    if (!k || !STATUS[k.status]) return '';
-    const st = STATUS[k.status];
-    const extra = [k.followup && FOLLOW[k.followup], k.rep, fmtWhen(k.knocked_at), k.pending && 'waiting to sync', k.failed && 'NOT SAVED'].filter(Boolean);
-    return `<span class="kn" style="color:${st.color}">● ${esc(st.label)} · ${esc(extra.join(' · '))}</span>`;
-  };
-  const noteSnip = (r) => {
-    const ns = K.notesFor({ bbl: r.bbl });
-    if (!ns.length) return '';
-    const body = ns[0].body.length > 70 ? ns[0].body.slice(0, 68) + '…' : ns[0].body;
-    return `<span class="snip">Note: ${ns.length > 1 ? `${ns.length} notes · ` : ''}“${esc(body)}” — ${esc(ns[0].rep || '')}</span>`;
-  };
-  const isDone = (r) => { const k = K.latest(r.bbl); return !!(k && STATUS[k.status] && STATUS[k.status].done); };
-
-  function renderWalk() {
-    const list = document.getElementById('panelList');
-    const here = loc.last;
-    walk.shown = walk.rows.filter((r) => lotPasses(r) && !(walk.hideDone && isDone(r)));
-    if (walk.sort === 'near' && here) {
-      walk.shown.sort((a, b) => metres(here, [a.lat, a.lon]) - metres(here, [b.lat, b.lon]));
-      walk.sortedAt = here;
-    }
-    currentList.rows = walk.shown;
-    const picks = [...[...state.homes].map(homeLabel), ...[...state.sizes].map(sizeLabel)];
-    const sizeNote = picks.length ? ` · ${picks.join(' / ')}` : '';
-    const sortNote = walk.sort === 'near' ? (here ? ' · nearest first' : ' · finding you…') : '';
-    const knocked = K.enabled && K.signedIn() ? walk.rows.filter((r) => K.latest(r.bbl)).length : null;
-    document.getElementById('walkMeta').textContent = `${walk.shown.length} of ${walk.rows.length} homes${knocked != null ? ` · ${knocked} knocked` : ''}${sizeNote}${sortNote}`;
-    list.innerHTML = walk.shown.map((r, i) => `
-      <div class="item${walk.hl === r.bbl && Date.now() < walk.hlUntil ? ' row-hl' : ''}" data-w="${i}">
-        <div class="s" style="color:${colorFor(r.score)}">${r.score}</div>
-        <div class="a">${esc(r.address)}${tags(r)}<small>${r.units} unit${r.units > 1 ? 's' : ''}${r.year ? ` · built ${r.year}` : ''}${r.sqft ? ` · ${Math.round(r.sqft).toLocaleString()} sq ft` : ''}${r.heat ? ` · ${esc(r.heat)}` : ''}${/^[A-Z]/.test(r.cls || '') ? ` · ${esc(r.cls)}` : ''} · ${esc(r.town || r.zip || '')}</small>${knockLine(r)}${noteSnip(r)}</div>
-        <div class="d"><span data-d="${i}">${here ? fmtDist(metres(here, [r.lat, r.lon])) : ''}</span><a href="https://maps.apple.com/?daddr=${r.lat},${r.lon}&dirflg=w" target="_blank" rel="noopener">Walk</a>${lookUrl('street_url', r.lat, r.lon) ? `<a href="${esc(lookUrl('street_url', r.lat, r.lon))}" target="_blank" rel="noopener">Look</a>` : ''}</div>
-      </div>`).join('') || `<div class="empty">${walk.rows.length ? 'No homes match the home age / house size you picked.' : 'No homes in this tract.'}</div>`;
-  }
-
-  // Called on every GPS update while a walk list is open: refresh distances, re-sort after ~25 m of walking.
-  function onWalkPos() {
-    if (!walkOpen()) return;
-    if (walk.sort === 'near' && (!walk.sortedAt || metres(walk.sortedAt, loc.last) > 25)) { renderWalk(); return; }
-    document.querySelectorAll('#panelList [data-d]').forEach((el) => {
-      const r = walk.shown[Number(el.dataset.d)];
-      if (r) el.textContent = fmtDist(metres(loc.last, [r.lat, r.lon]));
-    });
-  }
-
-  async function openWalk(p, opts = {}) {
-    const list = document.getElementById('panelList');
-    document.getElementById('panelTitle').textContent = `Tract ${p.geoid.slice(5)} · ${p.county_name}`;
-    list.innerHTML = '<div class="empty">Loading…</div>';
-    document.getElementById('panel').classList.add('open');
-    try {
-      walk.rows = unpackWalk(await fetch(`data/walklists/${p.geoid}.json`).then((r) => r.json()));
-      walk.geoid = p.geoid;
-      currentList = { geoid: p.geoid, rows: walk.rows };
-      document.getElementById('csvBtn').style.display = '';
-      document.getElementById('walkBar').style.display = '';
-      document.getElementById('hideDone').style.display = K.enabled ? '' : 'none';
-      const oilHouses = walk.rows.filter((r) => r.fuel === 'oil').length;
-      const ob = document.getElementById('oilOnly');
-      ob.style.display = oilHouses ? '' : 'none';
-      ob.textContent = `Oil only · ${oilHouses}`;
-      if (!oilHouses && walk.oilOnly) { walk.oilOnly = false; ob.classList.remove('on'); }
-      if (opts.resume) { walk.sort = 'walk'; document.querySelectorAll('#walkSort button').forEach((x) => x.classList.toggle('on', x.dataset.s === 'walk')); }
-      renderWalk();
-      if (opts.resume && canKnock()) {
-        try { await K.loadTract(p.geoid); } catch (e) { /* offline: use what we have */ }
-        renderWalk();
-        resumeAt();
-      } else syncTract();
-    } catch (e) {
-      list.innerHTML = '<div class="empty">Could not load walk list.</div>';
-    }
-  }
-
-  // Pick up where you left off: the first un-knocked house after your own last knock (walk order),
-  // or the first un-knocked house if you haven't knocked here yet.
-  function resumeAt() {
-    const me = K.me();
-    const rows = walk.shown;
-    let lastMine = -1, lastTime = '';
-    rows.forEach((r, i) => { const k = K.latest(r.bbl); if (k && me && k.rep === me.name && k.knocked_at > lastTime) { lastTime = k.knocked_at; lastMine = i; } });
-    let i = rows.findIndex((r, j) => j > lastMine && !K.latest(r.bbl));
-    if (i < 0) i = rows.findIndex((r) => !K.latest(r.bbl));
-    if (i < 0) { toast('Every house here has been knocked'); return; }
-    if (highlightRow(i)) toast(`${lastMine >= 0 ? 'Picking up at' : 'Starting at'} ${rows[i].address}`);
-  }
-  // Scroll the walk list to a house and light it up for a few seconds.
-  function highlightRow(i) {
-    const rows = walk.shown;
-    const el = document.querySelector(`#panelList .item[data-w="${i}"]`);
-    if (!el) return false;
-    el.scrollIntoView({ block: 'center' });
-    walk.hl = rows[i].bbl; walk.hlUntil = Date.now() + 6000;       // survives the list's auto-refresh
-    el.classList.add('row-hl');
-    setTimeout(() => { walk.hl = null; document.querySelectorAll('#panelList .row-hl').forEach((x) => x.classList.remove('row-hl')); }, 6000);
-    return true;
-  }
-
   // ---------- Address search ----------
-  // NYS address locator (config/sources.json → geocoder): type an address, pick a match,
-  // the map flies there, opens the tract card, and can jump to the house in the walk list.
+  // config/sources.json → geocoder.services, tried in order until one finds the exact house.
+  // A different house number or only the street is shown as a close match to pick, never jumped to.
+  // Once a spot is picked, the tract card opens with "Set appointment here".
   const GEO = (appCfg && appCfg.geocoder) || null;
+  const TS = window.TurfSearch;
   let searchHit = null, searchMarker = null;
-  // The walk-list house closest to the searched spot (within near_house_metres), ignoring list filters.
-  function findHouse() {
-    if (!searchHit || !walk.rows) return;
-    const near = (rows) => {
-      let best = -1, bestD = Infinity;
-      rows.forEach((r, i) => { if (r.lat == null) return; const d = metres([searchHit.lat, searchHit.lon], [r.lat, r.lon]); if (d < bestD) { bestD = d; best = i; } });
-      return bestD <= ((GEO && GEO.near_house_metres) || 60) ? best : -1;
-    };
-    const i = near(walk.shown || []);
-    if (i >= 0 && highlightRow(i)) { toast(`Here it is: ${walk.shown[i].address}`); return; }
-    if (near(walk.rows) >= 0) toast('That house is hidden by a filter (Hide done, Oil only or Target house filters).');
-    else toast('That address isn’t in the walk list (it may not be a 1–4 family home).');
-  }
+  const KIND_LABEL = { exact: 'Exact match', nearby: 'Different house number', street: 'Street only, not the house' };
   function openSearch() {
     document.getElementById('sheet').classList.remove('open');
     document.getElementById('searchSheet').classList.add('open');
     setTimeout(() => document.getElementById('searchInput').focus(), 50);
   }
-  function goToHit(c) {
+  // The searched spot on the card: the address, and one tap to pin an appointment there.
+  function foundBlock(hit) {
+    return `<div class="found"><div><b>${esc(hit.label)}</b>${hit.kind === 'exact' ? '' : `<div class="meta" style="color:#b45309">Close match only (${esc(KIND_LABEL[hit.kind] || '')}). Check the spot on the map before you pin.</div>`}</div>
+      ${canKnock() ? '<button class="btn" id="setApptHere">Set appointment here</button>' : '<button class="btn ghost" id="setApptSignIn">Sign in to set appointments</button>'}
+      <a class="btn ghost" style="text-align:center;text-decoration:none" href="https://maps.apple.com/?daddr=${hit.lat},${hit.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
+  }
+  function wireFound(hit) {
+    if (!hit) return;
+    const b = document.getElementById('setApptHere');
+    if (b) b.onclick = () => openApptEditor({ tract: hit.geoid, address: hit.address, lat: hit.lat, lon: hit.lon });
+    const si = document.getElementById('setApptSignIn');
+    if (si) si.onclick = openAcct;
+  }
+  function goToHit(c, typed) {
     document.getElementById('searchSheet').classList.remove('open');
     document.getElementById('searchInput').blur();
     const lat = c.location.y, lon = c.location.x;
     const f = tractAt(lon, lat);
-    searchHit = { address: c.address.replace(/, (\d{5})$/, ' $1'), lat, lon, geoid: f ? f.properties.geoid : null };
+    const label = c.address.replace(/, (\d{5})$/, ' $1');
+    // A close match keeps the address the rep typed for the appointment; the spot is the service's best guess.
+    searchHit = { label, address: c.kind === 'exact' ? label : (TS ? TS.cleanAddress(typed) : typed), kind: c.kind || 'exact', lat, lon, geoid: f ? f.properties.geoid : null };
     if (searchMarker) searchMarker.remove();
     searchMarker = L.circleMarker([lat, lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }).addTo(map);
     map.setView([lat, lon], 17);
     if (f) openSheet(f.properties);
     else toast('That address is outside TurfScope’s turf area.');
   }
+  // Ask one service, giving up after timeout_seconds; a bad status or a non-JSON page counts as a failure.
+  async function getJson(url) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ((GEO && GEO.timeout_seconds) || 8) * 1000);
+    try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); }
+    finally { clearTimeout(timer); }
+  }
+  // One service, every version of the address. Returns its candidates, or throws if it never answered.
+  async function askService(sv, tries) {
+    let answered = false, last = null, out = [];
+    for (const text of sv.type === 'geosearch' ? tries.slice(0, 1) : tries) {
+      try {
+        let cands;
+        if (sv.type === 'geosearch') {
+          cands = TS.fromGeoSearch(await getJson(`${sv.url}?${new URLSearchParams({ text, size: String(sv.size || 5) })}`))
+            .filter((c) => c.score >= (sv.min_confidence || 0.8) * 100);
+        } else {
+          const params = new URLSearchParams({ SingleLine: text, outSR: '4326', maxLocations: String(GEO.max_results || 5), outFields: sv.out_fields || 'Score', f: 'json', forStorage: 'false' });
+          if (GEO.search_extent) params.set('searchExtent', JSON.stringify(GEO.search_extent));   // lon/lat box with spatialReference 4326
+          if (sv.key) params.set('token', sv.key);
+          const j = await getJson(`${sv.url}?${params}`);
+          if (j.error) throw new Error(j.error.message || 'locator error');
+          cands = (j.candidates || []).filter((c) => c.score >= (sv.min_score || 80) && c.location)
+            .map((c) => ({ address: c.address, location: c.location, score: c.score, addrType: c.attributes && c.attributes.Addr_type }));
+        }
+        answered = true;
+        out = out.concat(cands);
+        if (TS.rankCandidates(cands, tries[0]).some((c) => c.kind === 'exact')) break;
+      } catch (ex) { last = ex; if (ex.name === 'AbortError' || !navigator.onLine) break; }   // slow or offline: don't wait through every version
+    }
+    if (!answered) throw last || new Error('no answer');
+    return out;
+  }
   async function runSearch(e) {
     e.preventDefault();
     const raw = document.getElementById('searchInput').value;
-    const tries = window.TurfSearch ? window.TurfSearch.searchVariants(raw) : [raw.trim()];
+    const tries = TS ? TS.searchVariants(raw) : [raw.trim()];
     const q = tries[0] || '';
     const err = document.getElementById('searchErr'), out = document.getElementById('searchResults');
     err.textContent = ''; out.innerHTML = '';
-    if (!GEO) { err.textContent = 'Search isn’t set up.'; return; }
+    const services = ((GEO && GEO.services) || []).filter((sv) => !sv.needs_key || sv.key);
+    if (!GEO || !TS || !services.length) { err.textContent = 'Search isn’t set up.'; return; }
     if (q.length < 4) { err.textContent = 'Type a house number and street.'; return; }
     out.innerHTML = '<div class="meta">Searching…</div>';
-    // Ask a service, giving up after timeout_seconds; a bad status or a non-JSON page counts as a failure.
-    const getJson = async (url) => {
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), (GEO.timeout_seconds || 8) * 1000);
-      try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); }
-      finally { clearTimeout(timer); }
-    };
-    // Try the cleaned address, then simpler versions, until the NYS locator finds something.
-    // If it's down or finds nothing, NYC addresses go to the backup (NYC GeoSearch).
-    let cands = [], nysAnswered = false;
-    for (const text of tries) {
-      try {
-        const params = new URLSearchParams({ SingleLine: text, outSR: '4326', maxLocations: String(GEO.max_results || 5), outFields: 'Score', f: 'json' });
-        if (GEO.search_extent) params.set('searchExtent', JSON.stringify(GEO.search_extent));   // lon/lat box with spatialReference 4326
-        const j = await getJson(`${GEO.url}?${params}`);
-        if (j.error) throw new Error(j.error.message || 'locator error');
-        nysAnswered = true;
-        cands = (j.candidates || []).filter((c) => c.score >= (GEO.min_score || 80) && c.location);
-        if (cands.length) break;
-      } catch (ex) { if (ex.name === 'AbortError' || !navigator.onLine) break; }   // slow or offline: don't wait through every version
+    let all = [], anyAnswered = false;
+    for (const sv of services) {
+      if (navigator.onLine === false) break;
+      try { all = all.concat(await askService(sv, tries)); anyAnswered = true; } catch (ex) { continue; }
+      if (TS.pickOne(TS.rankCandidates(all, q))) break;   // one clear exact house: stop asking
     }
-    const FB = GEO.fallback;
-    if (!cands.length && FB && FB.url && window.TurfSearch && navigator.onLine !== false) {
-      try {
-        const j = await getJson(`${FB.url}?${new URLSearchParams({ text: tries[0], size: String(FB.size || 5) })}`);
-        // It only knows NYC: if a ZIP was typed, keep only matches in that ZIP so a Long Island address never lands on a lookalike NYC street.
-        const zip = (tries[0].match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1];
-        cands = window.TurfSearch.fromGeoSearch(j).filter((c) => c.score >= (FB.min_confidence || 0.8) * 100 && (!zip || c.address.endsWith(zip)));
-      } catch (ex) { /* backup down too: handled below */ }
-    }
-    // Only blame the signal when the phone says it's offline; otherwise the service is the problem.
-    if (!cands.length && (navigator.onLine === false || !nysAnswered)) {
+    const ranked = TS.rankCandidates(all, q).filter((c) => !c.place || c.kind !== 'street');
+    if (!ranked.length) {
       out.innerHTML = '';
       err.textContent = navigator.onLine === false ? 'No signal: address search needs internet.'
-        : 'The address service isn’t answering right now. Try again in a minute, or move the map yourself.';
+        : !anyAnswered ? 'The address services aren’t answering right now. Try again in a minute, or move the map yourself.'
+        : `No match for “${q}”. Check the house number and street (e.g. “12 Elm St, Massapequa”).`;
       return;
     }
-    const seen = new Set();
-    // Same house listed twice (same name, or village vs town name at the same spot): keep the best-scored one.
-    cands.sort((x, y) => y.score - x.score);
-    cands = cands.filter((c) => { const k = c.address.toLowerCase(), at = `${c.location.x.toFixed(4)},${c.location.y.toFixed(4)}`;
-      if (seen.has(k) || seen.has(at)) return false; seen.add(k); seen.add(at); return true; });
-    if (!cands.length) { out.innerHTML = ''; err.textContent = `No match for “${q}”. Check the house number and street (e.g. “12 Elm St, Massapequa”).`; return; }
-    if (cands.length === 1 || cands[0].score === 100 && cands[1].score < 100) { out.innerHTML = ''; goToHit(cands[0]); return; }
-    out.innerHTML = cands.map((c, i) => { const f = tractAt(c.location.x, c.location.y);
-      return `<button class="sres" data-i="${i}">${esc(c.address)}<small>${f ? `${esc(f.properties.county_name)} · tract ${esc(f.properties.geoid.slice(5))}` : 'outside the turf area'}</small></button>`; }).join('');
-    out.querySelectorAll('.sres').forEach((b) => (b.onclick = () => goToHit(cands[Number(b.dataset.i)])));
+    const one = TS.pickOne(ranked);
+    if (one) { out.innerHTML = ''; goToHit(one, raw); return; }
+    const list = ranked.slice(0, GEO.max_list || 6);
+    const exact = list.some((c) => c.kind === 'exact');
+    out.innerHTML = `<div class="meta" style="margin:8px 0">${exact ? 'Pick the right one:' : `No exact match for “${esc(q)}”. Close matches:`}</div>`
+      + list.map((c, i) => { const f = tractAt(c.location.x, c.location.y);
+        return `<button class="sres" data-i="${i}">${esc(c.address)}<small><b style="color:${c.kind === 'exact' ? '#15803d' : '#b45309'}">${esc(KIND_LABEL[c.kind])}</b> · ${f ? `${esc(f.properties.county_name)} · tract ${esc(f.properties.geoid.slice(5))}` : 'outside the turf area'}</small></button>`; }).join('');
+    out.querySelectorAll('.sres').forEach((b) => (b.onclick = () => goToHit(list[Number(b.dataset.i)], raw)));
   }
   document.getElementById('searchForm').onsubmit = runSearch;
   document.getElementById('searchClose').onclick = () => document.getElementById('searchSheet').classList.remove('open');
@@ -1131,19 +987,9 @@
     if (K.loadScorecard) K.loadScorecard().then(() => { if (cardOpen && document.getElementById('sheet').classList.contains('open')) paintTractTeam(cardOpen); }).catch(() => { /* offline */ });
   }
 
-  // Pull the team's latest knocks and notes for the open walk list.
-  function syncTract() {
-    if (!canKnock() || !walkOpen() || !walk.geoid) return;
-    K.loadTract(walk.geoid).then(renderWalk).catch(() => { /* offline: keep what we have */ });
-  }
-
   // ---------- Saved turfs: my list (or the team's), split into working vs queued ----------
   const savedView = { who: 'mine' };
   function openSaved() {
-    currentList = null;
-    walk.geoid = null;
-    document.getElementById('csvBtn').style.display = 'none';
-    document.getElementById('walkBar').style.display = 'none';
     document.getElementById('panelTitle').textContent = 'Saved turfs';
     document.getElementById('panel').classList.add('open');
     paintSaved();
@@ -1158,7 +1004,7 @@
     const card = (x) => {
       const p = byGeo.get(x.tract);
       const a = K.activityFor(x.tract);
-      const homes = walkIndex[x.tract] || (p && p.homes) || 0;
+      const homes = (p && p.homes) || 0;
       const bits = [];
       if (a && a.knocked) bits.push(`${a.knocked} of ${homes.toLocaleString()} knocked`);
       if (a && a.notes) bits.push(`${a.notes} note${a.notes === 1 ? '' : 's'}`);
@@ -1170,7 +1016,6 @@
         <div class="a">${p ? `${esc(p.county_name)} · tract ${esc(x.tract.slice(5))}` : esc(x.tract)}${p ? ` <span class="badge" style="border-color:${colorFor(p.score)};color:${colorFor(p.score)}">${p.score}</span>` : ''}
           <small style="${late ? 'color:#b45309;font-weight:600' : ''}">${esc(fmtPlan(x.plan_date))}${savedView.who === 'team' ? ` · ${esc(x.rep)}` : ''}${x.pending ? ' · waiting to sync' : ''}</small>
           <small>${bits.length ? esc(bits.join(' · ')) : `${homes.toLocaleString()} homes · nothing done yet`}</small></div>
-        ${walkIndex[x.tract] ? `<button class="go" data-resume="${esc(x.tract)}">${a && a.knocked ? 'Resume' : 'Start'}</button>` : ''}
       </div>`;
     };
     const working = list.filter((x) => K.turfStage(x.tract) === 'working')
@@ -1186,11 +1031,6 @@
          <div class="stage">Queued turf · ${queued.length}</div>${queued.map(card).join('') || '<div class="meta">Nothing waiting.</div>'}`
       : `<div class="empty">${savedView.who === 'mine' ? 'No saved turf yet. Open any tract on the map and tap Save turf.' : 'Nobody has saved turf yet.'}</div>`);
     document.querySelectorAll('#savedWho button').forEach((b) => (b.onclick = () => { savedView.who = b.dataset.who; paintSaved(); }));
-    document.querySelectorAll('#panelList [data-resume]').forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      const p = byGeo.get(b.dataset.resume);
-      if (p) openWalk(p, { resume: true });
-    }));
     document.querySelectorAll('#panelList .item[data-go]').forEach((el) => (el.onclick = () => {
       const f = data.features.find((ff) => ff.properties.geoid === el.dataset.go);
       if (!f) return;
@@ -1211,10 +1051,6 @@
     }
     if (state.bestSort === 'oil') all.sort((a, b) => (oilOf(b.properties) ?? -1) - (oilOf(a.properties) ?? -1) || b.properties.score - a.properties.score);
     const top = all.slice(0, 25);
-    currentList = null;
-    walk.geoid = null;
-    document.getElementById('csvBtn').style.display = 'none';
-    document.getElementById('walkBar').style.display = 'none';
     document.getElementById('panelTitle').textContent = 'Best turf';
     const sortBar = `<div class="row" style="padding:10px 0;gap:8px"><div class="seg" id="bestSort">
         <button data-b="score" class="${state.bestSort === 'score' ? 'on' : ''}">Top score</button>
@@ -1249,19 +1085,6 @@
       };
     });
     document.getElementById('panel').classList.add('open');
-  }
-
-  function downloadCSV() {
-    if (!currentList) return;
-    const cols = ['address', 'zip', 'town', 'units', 'rental', 'biz', 'fuel', 'heat', 'year', 'age', 'sqft', 'size', 'cls', 'bbl', 'utility', 'score', 'lat', 'lon'];
-    const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    if (K.enabled && K.signedIn()) cols.push('status', 'followup', 'rep', 'knocked_at');
-    const val = (r, c) => { const k = K.latest(r.bbl); return ['status', 'followup', 'rep', 'knocked_at'].includes(c) ? (k ? k[c] : '') : r[c]; };
-    const csv = [cols.join(','), ...currentList.rows.map((r) => cols.map((c) => q(val(r, c))).join(','))].join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = `walklist_${currentList.geoid}.csv`;
-    a.click();
   }
 
   document.querySelectorAll('#utilSeg button').forEach((b) => (b.onclick = () => {
@@ -1344,7 +1167,6 @@
     el.querySelectorAll('.chip').forEach((b) => (b.onclick = () => {
       state[k].has(b.dataset.k) ? state[k].delete(b.dataset.k) : state[k].add(b.dataset.k);
       paintTarget(); render();
-      if (walkOpen()) renderWalk();
     }));
   }
   document.getElementById('targetBtn').onclick = () => { paintTarget(); document.getElementById('sheet').classList.remove('open'); document.getElementById('targetSheet').classList.add('open'); };
@@ -1372,16 +1194,9 @@
   const showFit = () => { state.colorBy = 'fit'; paintTarget(); render(); };
   map.on('click', () => document.getElementById('targetSheet').classList.remove('open'));
 
-  document.querySelectorAll('#walkSort button').forEach((b) => (b.onclick = () => {
-    document.querySelectorAll('#walkSort button').forEach((x) => x.classList.toggle('on', x === b));
-    walk.sort = b.dataset.s; walk.sortedAt = null;
-    if (walk.sort === 'near' && loc.watchId == null) startTracking(); // need a GPS fix to sort by distance
-    renderWalk();
-  }));
   document.getElementById('minScore').oninput = (e) => { state.min = Number(e.target.value); document.getElementById('minVal').textContent = state.min; render(); };
   document.getElementById('bestBtn').onclick = openBest;
   document.getElementById('panelBack').onclick = () => document.getElementById('panel').classList.remove('open');
-  document.getElementById('csvBtn').onclick = downloadCSV;
   map.on('click', closeSheet);
 
   // ---------- Pins: notes dropped on the map ----------
@@ -1539,7 +1354,7 @@
     acctBtn.textContent = !K.signedIn() ? 'Sign in' : me ? `${me.name}${n ? ` · ${n} to sync` : ''}${due ? ` · ${due} need update` : ''}` : 'Not on team';
     acctBtn.classList.toggle('warn', K.signedIn() && (!me || n > 0));
   }
-  const closeAll = () => ['acctSheet', 'knockSheet', 'noteSheet'].forEach((id) => document.getElementById(id).classList.remove('open'));
+  const closeAll = () => ['acctSheet', 'noteSheet'].forEach((id) => document.getElementById(id).classList.remove('open'));
   function openAcct() {
     const body = document.getElementById('acctBody');
     const me = K.me();
@@ -1563,7 +1378,7 @@
         try {
           const me = await K.signIn(document.getElementById('loginEmail').value, document.getElementById('loginPw').value);
           if (!me) { openAcct(); return; }
-          closeAll(); toast(`Signed in as ${me.name}`); syncTract(); syncTeam();
+          closeAll(); toast(`Signed in as ${me.name}`); syncTeam();
         } catch (ex) {
           err.textContent = !ex.status ? 'No signal. Try again when you have service.' : /invalid/i.test(ex.message) ? 'Wrong email or password.' : ex.message;
           btn.disabled = false; btn.textContent = 'Sign in';
@@ -1582,7 +1397,7 @@
         <div class="row"><div class="title">${esc(me.name)}${me.is_admin ? ' <span class="badge">admin</span>' : ''}</div></div>
         <div class="meta">${esc(K.email())}</div>
         <button class="btn ghost" id="acctTrain" style="margin-top:10px">Training: how to use TurfScope</button>
-        <div class="warn" style="margin-top:10px">${n ? `<b>${n} knock${n === 1 ? '' : 's'} waiting to sync.</b> They're saved on this phone and go up as soon as you have signal.` : 'All knocks synced.'}</div>
+        <div class="warn" style="margin-top:10px">${n ? `<b>${n} change${n === 1 ? '' : 's'} waiting to sync.</b> They're saved on this phone and go up as soon as you have signal.` : 'Everything synced.'}</div>
         ${n ? '<button class="btn" id="acctSync">Sync now</button>' : ''}
         <div class="section"><h4>Appointments</h4><div class="seg apptview" style="margin-top:4px"><button data-av="mine" class="${apptView === 'mine' ? 'on' : ''}">Mine</button><button data-av="team" class="${apptView === 'team' ? 'on' : ''}">Team</button></div></div>
         <div class="section" id="apptDueBox" style="display:none"><h4>${apptView === 'team' ? 'Team appointments' : 'My appointments'} that need an update</h4><div id="apptDue" class="mine-list"></div></div>
@@ -1592,7 +1407,6 @@
         <div class="section" id="scoreTurfBox" style="display:none"><h4 id="scoreTurfTitle">My scorecard by turf</h4><div id="scoreTurf" class="mine-list"></div></div>
         <div class="section" id="fitBox" style="display:none"><h4>What works for you</h4><div id="fitStrengths" class="mine-list fitlist"></div></div>
         <div class="section"><h4>My turf</h4><div id="myTurf" class="mine-list"></div></div>
-        <div class="section"><h4>My come-backs &amp; interested</h4><div id="myFollow" class="mine-list meta">Loading…</div></div>
         <div class="section"><h4>Team today</h4><div id="scoreBox" class="meta">Loading…</div></div>
         <button class="btn ghost" id="acctOut">Sign out</button>
         <button class="btn ghost" id="acctClose">Close</button>${tip}`;
@@ -1605,13 +1419,6 @@
         const f = featBy(t.tract); const pp = f ? f.properties : null;
         return `<div class="item" data-go="${esc(t.tract)}"><div class="a">${pp ? `${esc(pp.county_name)} · tract ${esc(t.tract.slice(5))}` : esc(t.tract)}<small>${esc((TURF[t.status] || {}).label || t.status)} · ${esc(fmtWhen(t.set_at))}${pp ? ` · ${pp.homes.toLocaleString()} homes` : ''}</small></div></div>`;
       }).join('') : '<div class="meta">Nothing claimed yet. Open a tract and tap Claim.</div>';
-      K.myFollowups().then((rows) => {
-        const el = document.getElementById('myFollow'); if (!el) return;
-        el.classList.remove('meta');
-        el.innerHTML = rows.length ? rows.map((k) => `<div class="item" data-go="${esc(k.tract)}"><div class="a">${esc(k.address || k.bbl)}<small style="color:${(STATUS[k.status] || {}).color}">${esc((STATUS[k.status] || {}).label || k.status)}${k.followup ? ` · ${esc(FOLLOW[k.followup] || '')}` : ''} · ${esc(fmtWhen(k.knocked_at))}</small></div></div>`).join('')
-          : '<div class="meta">None right now.</div>';
-        el.querySelectorAll('[data-go]').forEach((x) => (x.onclick = () => goTract(x.dataset.go)));
-      }).catch(() => { const el = document.getElementById('myFollow'); if (el) el.textContent = 'Offline — shows when you have signal.'; });
       document.querySelectorAll('#myTurf [data-go]').forEach((x) => (x.onclick = () => goTract(x.dataset.go)));
       const all = shownAppts();
       const apptRow = (a) => `<div class="item" data-appt="${esc(a.client_id)}"><div class="a">${esc(fmtAppt(apptWhen(a)))} · ${esc(a.address || (a.tract ? `tract ${a.tract.slice(5)}` : 'map pin'))}<small>${statusChip(a)} <b style="color:${repColor(a.rep)}">${esc(a.rep || '')}</b>${a.note ? ` · ${esc(a.note.slice(0, 60))}` : ''}</small></div></div>`;
@@ -1620,7 +1427,7 @@
       document.getElementById('apptDue').innerHTML = due.slice(0, 20).map(apptRow).join('');
       const upcoming = all.filter((a) => aStat(a.status).open !== false && !needsUpdate(a)).slice(0, 15);
       document.getElementById('apptList').innerHTML = upcoming.length ? upcoming.map(apptRow).join('')
-        : `<div class="meta">${apptView === 'team' ? 'No upcoming team appointments.' : 'No upcoming appointments. Tap <b>Booked</b> on a house to pin one.'}</div>`;
+        : `<div class="meta">${apptView === 'team' ? 'No upcoming team appointments.' : 'No upcoming appointments. Search the address and tap <b>Set appointment here</b>.'}</div>`;
       const counts = all.reduce((m, a) => ((m[a.status || 'scheduled'] = (m[a.status || 'scheduled'] || 0) + 1), m), {});
       const satPlus = (counts.sat || 0) + (counts.sat_no_sign || 0) + (counts.credit_fail || 0) + (counts.closed || 0) + (counts.installed || 0), won = (counts.closed || 0) + (counts.installed || 0);
       document.getElementById('apptStats').innerHTML = all.length
@@ -1646,12 +1453,12 @@
       document.querySelectorAll('#scoreTurf [data-go]').forEach((x) => (x.onclick = () => goTract(x.dataset.go)));
       K.repStats().then((rows) => {
         const box = document.getElementById('scoreBox'); if (!box) return;
-        box.outerHTML = `<table class="score-table"><tr><th>Rep</th><th class="n">Knocks</th><th class="n">Booked</th><th class="n">Turf</th><th class="n">All-time booked</th></tr>
-          ${rows.map((r) => `<tr><td>${esc(r.rep)}</td><td class="n">${r.knocks_today}</td><td class="n">${r.booked_today}</td><td class="n">${r.turf_claimed ?? 0}</td><td class="n">${r.booked}</td></tr>`).join('')}</table>`;
+        box.outerHTML = `<table class="score-table"><tr><th>Rep</th><th class="n">Booked</th><th class="n">Turf</th><th class="n">All-time booked</th></tr>
+          ${rows.map((r) => `<tr><td>${esc(r.rep)}</td><td class="n">${r.booked_today}</td><td class="n">${r.turf_claimed ?? 0}</td><td class="n">${r.booked}</td></tr>`).join('')}</table>`;
       }).catch(() => { const box = document.getElementById('scoreBox'); if (box) box.textContent = 'Offline — scoreboard shows when you have signal.'; });
     }
     const out = document.getElementById('acctOut');
-    if (out) out.onclick = async () => { try { await K.signOut(); closeAll(); state.mine = false; setApptView('mine', true); render(); renderIfWalk(); } catch (ex) { toast(ex.message); } };
+    if (out) out.onclick = async () => { try { await K.signOut(); closeAll(); state.mine = false; setApptView('mine', true); render(); } catch (ex) { toast(ex.message); } };
     const close = document.getElementById('acctClose');
     if (close) close.onclick = closeAll;
     const tr = document.getElementById('acctTrain');
@@ -1770,7 +1577,7 @@
     else if (state.mine) toast('You have no claimed turf yet. Open a tract and tap Claim.');
   };
 
-  // ---------- Knock a door ----------
+  // ---------- Toasts ----------
   let toastTimer = null, toastUndo = null;
   function toast(text, undoFn) {
     const t = document.getElementById('toast');
@@ -1786,85 +1593,7 @@
     if (fn) { try { await fn(); } catch (ex) { toast(`Couldn't undo: ${ex.message}`); } }
   };
 
-  function openKnock(r) {
-    const body = document.getElementById('knockBody');
-    const k = K.latest(r.bbl);
-    const me = K.me();
-    const head = `<div class="title">${esc(r.address)}</div>
-      <div class="meta">${r.units} unit${r.units > 1 ? 's' : ''}${r.year ? ` · built ${r.year}` : ''}${r.fuel ? ` · ${esc(FUEL_LABEL[r.fuel] || r.fuel)}` : ''} · ${esc(r.town || r.zip || '')}</div>
-      ${k && STATUS[k.status] ? `<div class="kn" style="color:${STATUS[k.status].color};margin-top:6px">Last: ${esc(STATUS[k.status].label)}${k.followup ? ` (${esc(FOLLOW[k.followup] || '')})` : ''} · ${esc(k.rep || '')} · ${esc(fmtWhen(k.knocked_at))}</div>` : ''}`;
-    if (!canKnock()) {
-      body.innerHTML = `${head}${r.lat != null ? lookLinks(r.lat, r.lon, 'this house') : ''}<p class="meta">Sign in to record knocks.</p><button class="btn" id="kSignIn">Sign in</button><button class="btn ghost" id="kClose">Close</button>`;
-      document.getElementById('kSignIn').onclick = openAcct;
-    } else {
-      const canUndo = k && (k.rep === me.name || me.is_admin);
-      body.innerHTML = `${head}
-        <div class="kgrid">${STATUSES.map((st, i) => `<button data-st="${esc(st.key)}" class="${i === STATUSES.length - 1 && STATUSES.length % 2 ? 'wide' : ''}${k && k.status === st.key ? ' cur' : ''}" style="background:${st.color}">${esc(st.label)}</button>`).join('')}</div>
-        <div id="fBox" style="display:none">
-          <div class="meta">When should we come back? (optional)</div>
-          <div class="fchips">${Object.entries(FOLLOW).map(([key, label]) => `<button class="chip" data-f="${esc(key)}">${esc(label)}</button>`).join('')}</div>
-          <button class="btn" id="fSave">Save come back</button>
-        </div>
-        ${r.lat != null ? '<button class="btn ghost" id="kAppt">Pin appointment</button>' : ''}
-        ${r.lat != null ? lookLinks(r.lat, r.lon, 'this house') : ''}
-        ${canUndo ? '<button class="btn ghost" id="kUndo">Undo last knock</button>' : ''}
-        <div class="section" id="houseNotes"><h4>House notes</h4>${noteList(K.notesFor({ bbl: r.bbl }), 'No notes on this house yet.')}${noteBox('For the team, e.g. “Big dog — use side gate” — no names or phone numbers')}</div>
-        <button class="btn ghost" id="kClose">Close</button>`;
-      let follow = null;
-      const save = (status, followup) => {
-        try {
-          K.record(r.bbl, walk.geoid, status, followup, r.address);
-          closeAll();
-          toast(`${STATUS[status].label} · ${r.address}`, () => K.undo(r.bbl));
-          // Booked: pin the appointment for the team right away (Skip is one tap).
-          if (status === 'booked' && r.lat != null) openApptEditor({ tract: walk.geoid, bbl: r.bbl, address: r.address, lat: r.lat, lon: r.lon });
-        } catch (ex) { toast(ex.message); }
-      };
-      body.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => {
-        if (b.dataset.st === 'come_back' && Object.keys(FOLLOW).length) {
-          document.getElementById('fBox').style.display = '';
-          body.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('cur', x === b));
-          return;
-        }
-        save(b.dataset.st, null);
-      }));
-      body.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
-        follow = follow === b.dataset.f ? null : b.dataset.f;
-        body.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('on', x.dataset.f === follow));
-      }));
-      document.getElementById('fSave').onclick = () => save('come_back', follow);
-      wireNotes(document.getElementById('houseNotes'), () => ({ tract: walk.geoid, bbl: r.bbl, address: r.address }), () => openKnock(r));
-      const ka = document.getElementById('kAppt');
-      if (ka) ka.onclick = () => openApptEditor({ tract: walk.geoid, bbl: r.bbl, address: r.address, lat: r.lat, lon: r.lon });
-      if (canUndo) document.getElementById('kUndo').onclick = async () => {
-        try { await K.undo(r.bbl); closeAll(); toast('Knock removed'); } catch (ex) { toast(`Couldn't undo: ${ex.message}`); }
-      };
-    }
-    document.getElementById('kClose').onclick = closeAll;
-    document.getElementById('knockSheet').classList.add('open');
-  }
-
-  document.getElementById('panelList').addEventListener('click', (e) => {
-    if (e.target.closest('a')) return;                       // Walk opens Apple Maps, Look opens Street View
-    const item = e.target.closest('.item[data-w]');
-    if (!item || currentList == null || !K.enabled) return;  // knock tracking not set up yet
-    const r = walk.shown[Number(item.dataset.w)];
-    if (r) openKnock(r);
-  });
-  document.getElementById('oilOnly').onclick = (e) => {
-    walk.oilOnly = !walk.oilOnly;
-    e.target.classList.toggle('on', walk.oilOnly);
-    renderWalk();
-  };
-  document.getElementById('hideDone').onclick = (e) => {
-    walk.hideDone = !walk.hideDone;
-    e.target.classList.toggle('on', walk.hideDone);
-    renderWalk();
-  };
-
-  // Keep the screen fresh: redraw on changes, sync when signal returns, pull teammates' knocks.
-  let redrawQueued = false;
-  const renderIfWalk = () => { if (walkOpen()) renderWalk(); };
+  // Keep the screen fresh: redraw on changes, sync when signal returns, pull the team's latest.
   K.onChange(() => {
     paintAcct();
     paintSaved();
@@ -1874,18 +1603,14 @@
     }
     const sig = teamSignature();
     if (sig !== teamSig) { teamSig = sig; render(); }
-    if (redrawQueued) return;
-    redrawQueued = true;
-    requestAnimationFrame(() => { redrawQueued = false; renderIfWalk(); });
   });
-  window.addEventListener('online', () => { K.flush && K.flush(); syncTract(); syncTeam(); });
+  window.addEventListener('online', () => { K.flush && K.flush(); syncTeam(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { if (K.flush) K.flush(); syncTract(); syncTeam(); }
+    if (document.visibilityState === 'visible') { if (K.flush) K.flush(); syncTeam(); }
   });
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (K.pendingCount() && K.flush) K.flush();
-    syncTract();
     syncTeam();
   }, ((appCfg && appCfg.refresh_seconds) || 60) * 1000);
   paintAcct();
@@ -1990,7 +1715,6 @@
       if (loc.first) map.setView(ll, Math.max(map.getZoom(), 16)); else map.panTo(ll, { animate: true });
     }
     loc.first = false;
-    onWalkPos();
     const f = tractAt(lon, lat);
     loc.tract = f;
     if (f) {

@@ -178,10 +178,39 @@ t('address search: pasted addresses cleaned, simpler fallbacks tried', () => {
     { properties: { name: 'No geometry' } },
   ] });
   assert.equal(gs.length, 2);
-  assert.deepEqual({ ...gs[0], location: { ...gs[0].location } }, { address: '134-20 Springfield Blvd, Queens, NY 11413', location: { x: -73.7621, y: 40.6681 }, score: 92 });
+  assert.deepEqual({ address: gs[0].address, location: { ...gs[0].location }, score: gs[0].score }, { address: '134-20 Springfield Blvd, Queens, NY 11413', location: { x: -73.7621, y: 40.6681 }, score: 92 });
   assert.equal(gs[1].address, 'Somewhere, NY');
   assert.equal(gs[1].score, 50);
   assert.equal(fromGeoSearch(null).length, 0);
+
+  // Close matches: never jump to a different house; GeoSearch needs the right town or ZIP.
+  const { houseNumber, typedParts, rankCandidates, pickOne } = ctx2.TurfSearch;
+  assert.equal(houseNumber('134-20 Springfield Blvd'), '13420');
+  assert.equal(houseNumber('Springfield Blvd'), null);
+  assert.deepEqual({ ...typedParts('134-20 Springfield Blvd, Springfield Gardens, NY 11413') }, { number: '13420', town: 'Springfield Gardens', zip: '11413' });
+  assert.deepEqual({ ...typedParts('45 E Maple St Valley Stream, NY 11580') }, { number: '45', town: null, zip: '11580' });
+  // Live answer from GeoSearch for 134-20 (2026-12-13): five other houses at one shared point.
+  const pt = [-73.755944, 40.679211];
+  const shared = fromGeoSearch({ features: ['134-34', '134-46', '134-50'].map((n) => ({ geometry: { coordinates: pt }, properties: { name: `${n} SPRINGFIELD BOULEVARD`, borough: 'Queens', locality: 'Springfield Gardens', postalcode: '11413', confidence: 0.8 } })) });
+  const r1 = rankCandidates(shared, '134-20 Springfield Blvd, Springfield Gardens, NY 11413');
+  assert.equal(r1.length, 3, 'shared-point houses are all listed, not merged');
+  assert.ok(r1.every((c) => c.kind === 'nearby'));
+  assert.equal(pickOne(r1), null, 'no auto-jump to a different house number');
+  // Esri: a street-only answer scoring 96 is "street", never exact.
+  const r2 = rankCandidates([{ address: 'Springfield Blvd, Springfield Gardens, New York, 11413', score: 96, addrType: 'StreetName', location: { x: -73.758, y: 40.665 } }], '134-20 Springfield Blvd, NY 11413');
+  assert.equal(r2[0].kind, 'street');
+  assert.equal(pickOne(r2), null);
+  // Long Island address, GeoSearch offers a Brooklyn lookalike: dropped by ZIP, or not exact without a town.
+  const bk = fromGeoSearch({ features: [{ geometry: { coordinates: [-73.99, 40.70] }, properties: { name: '25 MAIN STREET', borough: 'Brooklyn', postalcode: '11201', confidence: 0.8 } }] });
+  assert.equal(rankCandidates(bk, '25 Main St, Huntington, NY 11743').length, 0);
+  assert.equal(rankCandidates(bk, '25 Main St')[0].kind, 'nearby');
+  // A right answer jumps straight there; repeats collapse.
+  const ok = [{ address: '138-04 109th Ave, Jamaica, New York, 11435', score: 100, addrType: 'PointAddress', location: { x: -73.80718, y: 40.68715 } },
+    { address: '138-04 109th Ave, Jamaica, New York, 11435', score: 99, location: { x: -73.8072, y: 40.6871 } },
+    { address: '138-02 109th Ave, Jamaica, New York, 11435', score: 90, location: { x: -73.8072, y: 40.6871 } }];
+  const r3 = rankCandidates(ok, '138-04 109 Ave, Jamaica');
+  assert.deepEqual(r3.map((c) => c.kind), ['exact', 'nearby']);
+  assert.equal(pickOne(r3).address, ok[0].address);
 });
 t('My fit: each rep learns which turf works for them; small samples stay put; new reps learn', () => {
   const ctxF = {};
@@ -293,11 +322,12 @@ t('training: every part of the app has a lesson, and every "Show me" points at a
     }
   }
   // Every part of TurfScope is covered (add a lesson here when a feature is added).
-  for (const need of ['start', 'map', 'card', 'target', 'color', 'best', 'fit', 'turf', 'tags', 'walk', 'knock', 'search', 'pins', 'appts', 'mystuff', 'street', 'leaders'])
+  for (const need of ['start', 'map', 'card', 'target', 'color', 'best', 'fit', 'turf', 'tags', 'search', 'pins', 'appts', 'mystuff', 'street', 'leaders'])
     assert.ok(ids.includes(need), `there is a lesson for ${need}`);
   assert.ok(ids.includes('scorecard'), 'there is a lesson for the KPI scorecard');
+  assert.ok(!ids.includes('walk') && !ids.includes('knock'), 'walk lists were taken out of the app (2026-12): no lesson for them');
   const text = lessons.flatMap((l) => l.steps.map((st) => st.text)).join(' ');
-  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Come back', 'Hide done', 'View as'.split(' ')[0]])
+  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'View as'.split(' ')[0]])
     assert.ok(text.includes(label), `training mentions ${label}`);
   const s0 = summary([]);
   assert.deepEqual([s0.done, s0.total, s0.next], [0, lessons.length, 'start']);
@@ -490,9 +520,15 @@ t('app config: publishable key accepted, secret keys refused', () => {
   assert.equal(app.statuses.length, 5);
   assert.equal(buildAppConfig({}, team).supabase, null);
   const geo = buildAppConfig({}, team, readCfg('sources.json').geocoder).geocoder;    // address search settings reach the map, minus the note
-  assert.match(geo.url, /^https:\/\/.+findAddressCandidates$/);
   assert.equal(geo.note, undefined);
-  assert.ok(geo.min_score > 0 && geo.max_results > 0);
+  assert.ok(geo.max_results > 0 && geo.timeout_seconds > 0 && geo.services.length >= 2);
+  for (const sv of geo.services) {
+    assert.match(sv.url, /^https:\/\//, `${sv.name}: https only`);
+    assert.ok(['arcgis', 'geosearch'].includes(sv.type), `${sv.name}: unknown type ${sv.type}`);
+    if (sv.type === 'arcgis') { assert.match(sv.url, /findAddressCandidates$/); assert.ok(sv.min_score > 0); }
+    if (sv.needs_key) assert.equal(typeof sv.key, 'string', `${sv.name}: key goes in config (empty = skipped)`);
+  }
+  assert.ok(geo.services.some((sv) => !sv.needs_key || sv.key), 'at least one address service works without a key');
   assert.equal(geo.search_extent.spatialReference.wkid, 4326, 'the locator reads a plain box in its own UTM coordinates and finds nothing');
   const sv = buildAppConfig({}, team, null, null, readCfg('sources.json').street_view).street_view;   // Street View links reach the map
   for (const k of ['street_url', 'aerial_url']) { assert.match(sv[k], /^https:\/\//); assert.ok(sv[k].includes('{lat}') && sv[k].includes('{lon}'), `${k} needs {lat} and {lon}`); }

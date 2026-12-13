@@ -138,10 +138,41 @@
     "credit": "CFPB / FFIEC, Home Mortgage Disclosure Act data (public domain)"
   },
   "geocoder": {
-    "note": "Address search in the map app: New York State's official address locator (NYS ITS), free, no key, covers NYC and Long Island. The phone sends the typed address straight to it. search_extent keeps matches near the turf (lon/lat box; it must carry spatialReference 4326 or the locator reads it in its own UTM coordinates and finds nothing); min_score drops weak guesses. fallback: if the NYS locator fails or finds nothing, NYC addresses go to NYC Planning's GeoSearch (free, no key, the five boroughs only); min_confidence drops weak guesses. timeout_seconds: how long to wait for either service before giving up.",
-    "url": "https://gisservices.its.ny.gov/arcgis/rest/services/Locators/Street_and_Address_Composite/GeocodeServer/findAddressCandidates",
+    "note": "Address search in the map app. The phone asks each service in order and stops at the first exact house match; anything less (a different house number, or only the street) is shown as a list of close matches, never jumped to. Checked 2026-12-13: the old NYS composite locator was down for every request; NYS published NYS_Geocoder (all 9 state locators combined) in April 2026, which is tried first (untested from our side when added). Esri World is accurate for NYC and Long Island and allows the app's origin, but it waits for a free ArcGIS Location Platform key in `key` (public in a browser app, like the Supabase publishable key); a service with needs_key and an empty key is skipped. NYC GeoSearch (NYC Planning, free, no key) covers the five boroughs only and puts several houses on one shared point, so its answers count as exact only with a matching ZIP or town. search_extent keeps matches near the turf (lon/lat box; it must carry spatialReference 4326). min_score / min_confidence drop weak guesses. timeout_seconds: how long to wait for each service.",
+    "services": [
+      {
+        "name": "NYS Geocoder",
+        "type": "arcgis",
+        "url": "https://nysgeohub.ny.gov/arcgis/rest/services/Geocoder/NYS_Geocoder/GeocodeServer/findAddressCandidates",
+        "out_fields": "Score",
+        "min_score": 80
+      },
+      {
+        "name": "NYS address locator (old)",
+        "type": "arcgis",
+        "url": "https://gisservices.its.ny.gov/arcgis/rest/services/Locators/Street_and_Address_Composite/GeocodeServer/findAddressCandidates",
+        "out_fields": "Score",
+        "min_score": 80
+      },
+      {
+        "name": "Esri World",
+        "type": "arcgis",
+        "url": "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+        "out_fields": "Score,Addr_type",
+        "min_score": 80,
+        "needs_key": true,
+        "key": ""
+      },
+      {
+        "name": "NYC GeoSearch",
+        "type": "geosearch",
+        "url": "https://geosearch.planninglabs.nyc/v2/search",
+        "size": 5,
+        "min_confidence": 0.8
+      }
+    ],
     "max_results": 5,
-    "min_score": 80,
+    "max_list": 6,
     "search_extent": {
       "xmin": -74.3,
       "ymin": 40.45,
@@ -151,13 +182,7 @@
         "wkid": 4326
       }
     },
-    "near_house_metres": 60,
-    "timeout_seconds": 8,
-    "fallback": {
-      "url": "https://geosearch.planninglabs.nyc/v2/search",
-      "size": 5,
-      "min_confidence": 0.8
-    }
+    "timeout_seconds": 8
   },
   "street_view": {
     "note": "See a house or block before knocking: links that open Google Maps (the app on iPhone, if installed) at a spot. Free, no API key. {lat} and {lon} are filled in by the map. street_url opens Street View (if Google has imagery nearby, it snaps to the closest photo); aerial_url opens the satellite view to see the block layout.",

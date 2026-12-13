@@ -14,7 +14,7 @@
       steps: [
         { title: 'What TurfScope is', text: 'TurfScope helps you pick better turf. Every colored area on the map is a census tract (a neighborhood of a few hundred homes). It scores each one for heat pump sales and keeps track of what the team has done there.' },
         { title: 'Put it on your home screen', text: 'In Safari, tap Share, then Add to Home Screen. TurfScope then opens full screen like an app. Open it from that icon from now on.' },
-        { title: 'Sign in', text: 'Tap Sign in at the top right and use the email and password Gio gave you. Once you\'re in, the button shows your name. Signing in turns on knocks, turf, notes and appointments.', show: '#acctBtn' },
+        { title: 'Sign in', text: 'Tap Sign in at the top right and use the email and password Gio gave you. Once you\'re in, the button shows your name. Signing in turns on turf, notes and appointments.', show: '#acctBtn' },
         { title: 'Come back anytime', text: 'This training lives behind your name button at the top right (Training: how to use TurfScope). Your progress is saved on this phone.', show: '#acctBtn' },
       ],
     },
@@ -59,14 +59,14 @@
       id: 'best', title: 'Best turf', minutes: 1,
       steps: [
         { title: 'The top 25', text: 'Best turf lists the 25 best tracts that match your filters. Tap one to fly there and open its card.', show: '#bestBtn' },
-        { title: 'Sort it', text: 'Top score, Most oil, or For me (your My fit score). For me leaves out turf a teammate claimed or knocked in the last two weeks; tap Include teammates\' turf to see it anyway.', show: '#bestBtn' },
+        { title: 'Sort it', text: 'Top score, Most oil, or For me (your My fit score). For me leaves out turf a teammate claimed or worked in the last two weeks; tap Include teammates\' turf to see it anyway.', show: '#bestBtn' },
       ],
     },
     {
       id: 'fit', title: 'My fit: your own turf map', minutes: 2,
       steps: [
-        { title: 'What it learns', text: 'Every door you knock and every appointment you book and close teaches TurfScope which kinds of turf work for you: home age, income, oil, language, county and more. The days you log in the KPI Scorecard count too. My fit is the TurfScore adjusted for you.', needs: 'signin' },
-        { title: 'Learning at first', text: 'Until you have about 200 doors logged, My fit uses the team\'s pattern and says Learning. Keep logging every knock and it becomes yours.', needs: 'signin' },
+        { title: 'What it learns', text: 'The doors you log in the KPI Scorecard and every appointment you book and close teach TurfScope which kinds of turf work for you: home age, income, oil, language, county and more. My fit is the TurfScore adjusted for you.', needs: 'signin' },
+        { title: 'Learning at first', text: 'Until you have about 200 doors logged, My fit uses the team\'s pattern and says Learning. Keep logging your doors in the scorecard every day and it becomes yours.', needs: 'signin' },
         { title: 'See it', text: 'Target, Color the map by, My fit. The card shows Your fit with the reasons (for example + Before 1940 homes). Your name button, then What works for you, lists what works and what is harder for you.', show: '#targetBtn', needs: 'signin' },
         { title: 'Faded turf', text: 'On the My fit map, turf a teammate claimed or knocked in the last two weeks is faded and labeled with their name, so you don\'t double-knock.', needs: 'signin' },
       ],
@@ -75,9 +75,9 @@
       id: 'turf', title: 'Claiming and saving turf', minutes: 2,
       steps: [
         { title: 'Claim an area', text: 'Open a tract card and tap Claim. The map outlines it in your color with your name. Finished makes it dashed (every door done), Avoid makes it dark (skip for now), Open releases it. Any rep can change any area; Undo last area change takes back your own.', needs: 'signin' },
-        { title: 'Heads up before stepping on toes', text: 'If a teammate claimed the area or knocked it in the last two weeks, TurfScope asks before you claim it or open its walk list. You can still go ahead.', needs: 'signin' },
+        { title: 'Heads up before stepping on toes', text: 'If a teammate claimed the area or knocked it in the last two weeks, TurfScope asks before you claim it. You can still go ahead.', needs: 'signin' },
         { title: 'Save it for later', text: 'On the card, Save turf with Today, Tomorrow, This week, a date, or no date. It goes on your Saved list without claiming it.', needs: 'signin' },
-        { title: 'Your lists', text: 'Saved shows your saved turf (or the team\'s), split into Working and Queued, with Resume to jump back into a walk list. Mine shows only the areas you claimed.', show: '#savedBtn', needs: 'signin' },
+        { title: 'Your lists', text: 'Saved shows your saved turf (or the team\'s), split into Working and Queued. Tap one to open it. Mine shows only the areas you claimed.', show: '#savedBtn', needs: 'signin' },
       ],
     },
     {
@@ -88,29 +88,12 @@
       ],
     },
     {
-      id: 'walk', title: 'The walk list', minutes: 2,
-      steps: [
-        { title: 'Open it', text: 'On a tract card, tap Walk list. It lists every 1 to 4 family home in the tract with its score, units, year built and size.' },
-        { title: 'Order', text: 'Walk order goes street by street. Nearest sorts by distance from you (it turns on your location) and re-sorts as you walk.' },
-        { title: 'Filters', text: 'Oil only shows houses with oil heat on record. Hide done hides houses already marked Not interested or Booked. Your Target home age and house size picks also filter the list.' },
-        { title: 'Links on each house', text: 'Walk opens Apple Maps walking directions to the house. Look opens Street View of the house. CSV downloads the list.' },
-      ],
-    },
-    {
-      id: 'knock', title: 'Knocking a door', minutes: 2,
-      steps: [
-        { title: 'Mark the door', text: 'In the walk list, tap a house: No answer, Come back, Not interested, Interested, or Booked. Your teammates see it right away with your name.', needs: 'signin' },
-        { title: 'Come back', text: 'Come back asks when: After 5pm, Weekend, Owner not home, or Wants info first. Your come-backs show under your name button.', needs: 'signin' },
-        { title: 'Booked', text: 'Booked asks you to pin the appointment: time and a note are optional, Skip is one tap.', needs: 'signin' },
-        { title: 'Notes and undo', text: 'Add a house note for the team (Big dog, use side gate). Undo last knock takes back your own tap. Street View is on the house sheet too.', needs: 'signin' },
-      ],
-    },
-    {
       id: 'search', title: 'Finding an address', minutes: 1,
       steps: [
-        { title: 'Search', text: 'Tap the magnifier and type an address (you can paste one from Apple Maps). Pick the right result.', show: '#searchBtn' },
-        { title: 'Jump to the house', text: 'The map flies there and opens the tract card. Find this house in the walk list scrolls straight to that house.' },
-        { title: 'If search isn\'t answering', text: 'Search asks New York State\'s address service, with NYC\'s own as a backup for the five boroughs. If it says the address service isn\'t answering, your phone is fine: try again in a minute, or move the map to the block yourself. No signal only shows when your phone is really offline.' },
+        { title: 'Search', text: 'Tap the magnifier and type the house number, street and town (you can paste an address from Apple Maps). Adding the ZIP helps.', show: '#searchBtn' },
+        { title: 'Exact or close', text: 'When there is one exact match, the map flies to the house and opens the tract card. When there isn\'t, you get a short list of close matches, each marked Exact match, Different house number, or Street only. Pick the right one; it never jumps to a different house on its own.' },
+        { title: 'Set appointment here', text: 'The card for the address you searched has a big Set appointment here button. Tap it, add the time and a note, and save. The appointment keeps the address you typed.', needs: 'signin' },
+        { title: 'If search isn\'t answering', text: 'Search asks several address services in turn. If it says the address services aren\'t answering, your phone is fine: try again in a minute, or use the pin button to tap the spot yourself. No signal only shows when your phone is really offline.' },
       ],
     },
     {
@@ -123,6 +106,7 @@
     {
       id: 'appts', title: 'Appointments', minutes: 3,
       steps: [
+        { title: 'Pin one', text: 'Fastest: search the address and tap Set appointment here. Or use the pin button, choose Appointment, then At my location or Tap a spot on the map.', show: '#searchBtn', needs: 'signin' },
         { title: 'On the map', text: 'Each appointment is a small dot in the booking rep\'s color. Zoomed out, the dots in one area merge into a number bubble; tap it to zoom in. An amber ring means it needs an update.', needs: 'signin' },
         { title: 'Yours or the team\'s', text: 'By default you see only your own appointments. Tap Team appts in the header to see the whole team\'s, and tap again to go back.', show: '#teamApptBtn', needs: 'signin' },
         { title: 'After the appointment', text: 'Tap the dot and tap what happened: Sat, Sat didn\'t sign, Credit fail, Closed, Delayed (pick the new time), Canceled, or Installed. Add a note if you want.', needs: 'signin' },
@@ -134,7 +118,7 @@
       id: 'mystuff', title: 'My stuff', minutes: 1,
       steps: [
         { title: 'Open it', text: 'Tap your name at the top right.', show: '#acctBtn', needs: 'signin' },
-        { title: 'What\'s inside', text: 'Appointments (Mine or Team) that need an update and upcoming ones, My results with close rates, Where I book most, My scorecard by turf (from the KPI Scorecard), What works for you, My turf, My come-backs and interested, and Team today (the scoreboard).', needs: 'signin' },
+        { title: 'What\'s inside', text: 'Appointments (Mine or Team) that need an update and upcoming ones, My results with close rates, Where I book most, My scorecard by turf (from the KPI Scorecard), What works for you, My turf, and Team today (the scoreboard).', needs: 'signin' },
       ],
     },
     {
@@ -155,7 +139,7 @@
       steps: [
         { title: 'Follow me', text: 'The location button shows you as a blue dot and follows you. A box shows which tract you are standing in; tap it for the card. Tap again to stop. Your location never leaves the phone.', show: '#locateBtn' },
         { title: 'Look around', text: 'Tap the eye button, then tap any spot on the map to open Street View there.', show: '#lookBtn' },
-        { title: 'No signal', text: 'Knocks, notes, claims and appointments save on the phone first and go up as soon as you have signal. Your name button shows how many are waiting to sync.', needs: 'signin' },
+        { title: 'No signal', text: 'Notes, claims and appointments save on the phone first and go up as soon as you have signal. Your name button shows how many are waiting to sync.', needs: 'signin' },
         { title: 'Signing out', text: 'Your name button, then Sign out. Do this on a shared phone.', needs: 'signin' },
       ],
     },
@@ -164,7 +148,7 @@
       steps: [
         { title: 'See the whole team', text: 'Team appts and the Team switch in My stuff show everyone\'s appointments. Saved, then Team shows everyone\'s saved turf.', show: '#teamApptBtn', needs: 'signin' },
         { title: 'View as a rep', text: 'Target, Color the map by, My fit, then Whose fit map: pick any rep to see their map and recommend turf that suits them.', show: '#targetBtn', needs: 'signin' },
-        { title: 'Admin undo', text: 'Admins (Gio, Matt, Kai and Ash) can undo anyone\'s knock, area change, note, tag or appointment update.', needs: 'signin' },
+        { title: 'Admin undo', text: 'Admins (Gio, Matt, Kai and Ash) can undo anyone\'s area change, note, tag or appointment update.', needs: 'signin' },
         { title: 'Team scorecard', text: 'As admin you see every rep\'s KPI Scorecard numbers in TurfScope: one line per rep on each tract card, and Team scorecard by turf under your name button. The scorecard site\'s own Team tab has the weekly view and downloads.', needs: 'signin' },
         { title: 'Where the team books', text: 'Color the map by Appointments with Team on shows the hot spots. My stuff, Where the team books most ranks tracts by closes.', needs: 'signin' },
       ],
