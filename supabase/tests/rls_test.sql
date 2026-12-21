@@ -20,10 +20,10 @@ update reps set email = 'matt@x.com'  where name = 'Matt';
 update reps set email = 'gio@x.com'   where name = 'Gio';
 
 do $$ begin
-  assert (select count(*) from reps) = 5, 'three seeded + Kai + Ash';
-  assert (select string_agg(name, ',' order by id) from reps where active) = 'Matt,Gio,Kai,Ash', 'active reps after 004 and 009';
+  assert (select count(*) from reps) = 6, 'three seeded + Kai + Ash + Christian';
+  assert (select string_agg(name, ',' order by id) from reps where active) = 'Matt,Gio,Kai,Ash,Christian', 'active reps after 004, 009 and 014';
   assert (select not active from reps where name = 'Cody'), 'Cody deactivated, row kept for history';
-  assert (select string_agg(name, ',' order by id) from reps where is_admin and active) = 'Matt,Gio,Kai,Ash', 'everyone on the team is an admin after 012';
+  assert (select string_agg(name, ',' order by id) from reps where is_admin and active) = 'Matt,Gio,Kai,Ash', 'the four owners are admins after 012 (Christian is not)';
 end $$;
 -- The tests below check the rules for a plain rep vs an admin, so put Gio back as the only admin for them.
 update reps set is_admin = (name = 'Gio');
@@ -105,7 +105,7 @@ delete from knocks where rep_id = (select id from reps where name = 'Ash');
 do $$ begin
   assert (select count(*) from knocks where rep_id = (select id from reps where name = 'Ash')) = 0, 'admin removed Ash''s knock';
   assert (select booked from rep_stats where rep = 'Matt') = 1, 'rep_stats booked';
-  assert (select count(*) from rep_stats) = 4, 'rep_stats lists the team';
+  assert (select count(*) from rep_stats) = 5, 'rep_stats lists the active team';
 end $$;
 reset role;
 
@@ -402,4 +402,4 @@ select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-
 reset role;
 
 \o
-\echo RLS tests passed: 4 active reps (Cody out, Kai in, Ash in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out

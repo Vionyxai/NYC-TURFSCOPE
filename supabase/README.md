@@ -90,6 +90,9 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 ## Step 4m: private reflections
 `supabase/013_reflections_private.sql` keeps each rep's end-of-day reflections private. Admins still see every rep's scorecard numbers (through `scorecard_team_days()` and `scorecard_tract_kpis`), but a rep's five reflection answers come back blank unless that rep turns on **Share my reflections with admins** on their scorecard Week tab. Saved in `scorecard_prefs`, off by default.
 
+## Step 4n: Christian joins
+`supabase/014_add_christian.sql` adds Christian (closer and setter, gold on the map, not an admin). On the live project Christian was already added on Dec 12 through the GNS hub, so there is nothing to run there. His login works on TurfScope, the KPI scorecard and the GNS hub because his login email matches his rep row.
+
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
    - **Project URL**, like `https://abcd1234.supabase.co`
@@ -112,7 +115,7 @@ Heads-up: the home-screen app and Safari keep separate logins. Sign in inside th
 
 New reps: tap your name (or Sign in) → **Training: how to use TurfScope**. It walks through every part of the app on the phone, at their own pace.
 
-- **Pick turf:** tap a tract → **Claim**. The map outlines it in your color with your name (Ash purple, Matt teal, Kai pink, Gio brown). **Finished** makes it dashed; **Avoid** makes it dark dotted; **Open** releases it. Any rep can change any area. "Undo last area change" takes back your own.
+- **Pick turf:** tap a tract → **Claim**. The map outlines it in your color with your name (Ash purple, Matt teal, Kai pink, Gio brown, Christian gold). **Finished** makes it dashed; **Avoid** makes it dark dotted; **Open** releases it. Any rep can change any area. "Undo last area change" takes back your own.
 - **Doors:** count them in the KPI scorecard at the end of the day. (House-by-house walk lists and knock buttons were taken out in December 2026.)
 - **Appointments:** search the address (magnifier); the map flies to the house and a small appointment tab opens (time and a note are optional, then **Save appointment**). Or use the pin button → **Appointment** to drop one at your location or anywhere you tap. Appointments are small dots in the booking rep's color (an amber ring means it needs an update); zoomed out, the ones in the same area merge into a number bubble you can tap to zoom in. By default you see **your own** appointments (pins, tract card counts, **My stuff** lists, **My results**, **Where I book most**); tap the **Team appts** chip in the header (or the Mine / Team switch at the top of My stuff) to see the whole team's. Target → Color the map by → **Appointments** shows the hot spots. No homeowner names or phone numbers in the note.
 - **After an appointment:** tap its pin (or tap it in **My stuff**) and tap what happened: **Sat**, **Sat, didn't sign**, **Credit fail**, **Closed**, **Delayed** (pick the new time), **Canceled** or **Installed**. Add an optional note. Every change is stamped with your name, kept in the appointment's **History**, and can be undone. Past appointments with no outcome show under **My appointments that need an update** and as "N need update" on your name button. **My results** (or **Team results**) in My stuff shows the close rate.
