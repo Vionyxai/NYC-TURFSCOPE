@@ -3,7 +3,7 @@
 --   cancel_out       deals cancelled for reasons outside the setter's and closer's control
 --                    (separate from cancelled, not counted in it)
 --   commission_paid  setter commission actually paid, in dollars
--- TEST first. On the live project only after Gio types "apply to live".
+-- Already applied on the live project on Dec 26, 2026 (Gio typed "apply to live"), so there is nothing to run there.
 -- Run once in the Supabase SQL Editor after 016. Safe to run twice. Nothing is deleted, and no
 -- number anyone already saved changes: old days get blanks. Blank stays blank, same as every
 -- other scorecard number. The scorecard saves them like the rest (only the changed columns);
