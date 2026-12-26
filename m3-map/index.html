@@ -145,6 +145,8 @@
   #doorSheet .hit-head .chip { min-height: 44px; padding: 6px 14px; }
   #doorSheet .lookrow { margin-top: 8px; }
   .door-grid { margin-top: 8px; }
+  textarea.door-note { min-height: 52px; margin-top: 8px; }
+  .note-only { margin-top: 6px; }
   .addr-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 4px; }
   .addr-row input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); color: var(--fg); min-height: 44px; box-sizing: border-box; -webkit-user-select: text; user-select: text; }
   .addr-row .chip { min-height: 44px; padding: 6px 14px; font-size: 15px; }
@@ -1382,6 +1384,8 @@
     const cur = where.key ? K.latest(where.key) : null;
     const warn = othersCutAt(where.lat, where.lon);
     return `${warn.length ? `<div class="toes">Heads up: ${esc(warn.map(cutText).join(' · '))}. You can still knock it.</div>` : ''}
+      <textarea class="note door-note" maxlength="${NOTE_MAX}" placeholder="Note on this home (optional), saves with your tap. No names or phone numbers."></textarea>
+      ${cur ? '<button class="btn ghost note-only">Save note only</button>' : ''}
       <div class="kgrid door-grid">${(DOOR.statuses || []).map((k) => `<button data-door="${esc(k)}" class="${cur && cur.status === k ? 'cur' : ''}" style="background:${kStat(k).color}">${esc(kStat(k).label)}</button>`).join('')}</div>
       <div class="cb-box" style="display:none"><div class="meta">When to call back (optional)</div>
         <div class="row fchips">${FOLLOW.map((f) => `<button class="chip" data-f="${esc(f.key)}">${esc(f.label)}</button>`).join('')}</div>
@@ -1397,8 +1401,12 @@
         const address = ((addr ? addr() : '') || where.address || (cur && cur.address) || '').trim();
         const bad = address && K.noteProblem ? K.noteProblem(address) : null;
         if (bad) throw new Error(bad.replace('in notes', 'in the address'));
+        const ta = root.querySelector('.door-note'), note = ta ? ta.value.trim() : '';
+        const badNote = note ? K.noteProblem(note) : null;
+        if (badNote) throw new Error(badNote);
         const row = K.addDoor({ key: where.key, tract: where.tract, lat: where.lat, lon: where.lon, address: address || null, status, followup });
-        toast(`${kStat(status).label}${followup ? ` · ${followLabel(followup)}` : ''}${row.address ? ` · ${row.address}` : ''}`, async () => { await K.undo(row.bbl); drawDoors(); if (doorOpen === row.bbl) closeDoor(); });
+        if (note) { K.addNote({ tract: where.tract, bbl: row.bbl, address: row.address, body: note }); ta.value = ''; }
+        toast(`${kStat(status).label}${followup ? ` · ${followLabel(followup)}` : ''}${note ? ' · note saved' : ''}${row.address ? ` · ${row.address}` : ''}`, async () => { await K.undo(row.bbl); drawDoors(); if (doorOpen === row.bbl) closeDoor(); });
         drawDoors();
         if (after) after(row);
       } catch (ex) { const e = root.querySelector('.door-err'); if (e) e.textContent = ex.message; }
@@ -1417,6 +1425,18 @@
     }));
     const cb = root.querySelector('.cb-save');
     if (cb) cb.onclick = () => save('come_back', follow);
+    // A note on a home already marked, without changing its status.
+    const only = root.querySelector('.note-only');
+    if (only) only.onclick = () => {
+      const ta = root.querySelector('.door-note'), err = root.querySelector('.door-err');
+      const cur = K.latest(where.key);
+      try {
+        if (!cur) throw new Error('Tap a button first.');
+        K.addNote({ tract: where.tract, bbl: where.key, address: ((addr ? addr() : '') || cur.address || where.address || '').trim() || null, body: ta.value });
+        ta.value = ''; toast('Note saved on this home');
+        if (after) after(cur);
+      } catch (ex) { if (err) err.textContent = ex.message; }
+    };
   }
   // The door tab: its address (found from the spot, or typed; tap Copy to paste it anywhere), the four
   // buttons, Undo for a wrong tap, and notes on the door. It stays open after a tap so a note or an
@@ -1442,8 +1462,8 @@
   function paintDoorNotes(where) {
     const box = document.getElementById('doorNotes');
     if (!box) return;
-    box.innerHTML = noteList(K.notesFor({ bbl: where.key }), 'No notes on this door yet.') + noteBox('e.g. "Back Saturday, both owners home" (no names or phone numbers)');
-    wireNotes(box, () => ({ tract: where.tract, bbl: where.key, address: (document.getElementById('doorAddr') || {}).value || where.address || null }), () => paintDoorNotes(where));
+    box.innerHTML = noteList(K.notesFor({ bbl: where.key }), 'No notes on this home yet.');
+    wireNotes(box, () => ({}), () => paintDoorNotes(where));   // the Delete buttons; new notes go in the box above the buttons
   }
   function openDoor(where) {
     if (!canKnock()) { openAcct(); return; }
@@ -1464,7 +1484,7 @@
         : f ? `${esc(f.properties.county_name)} · tract ${esc(where.tract.slice(5))} · the whole team sees it` : 'Outside the scored tracts'}</div>
       <div id="doorBtns">${doorBlock(where)}</div>
       ${canUndo ? `<button class="btn ghost undo-btn" id="doorUndo">Undo ${cur.mine ? 'my' : `${esc(cur.rep)}'s`} tap (wrong door or wrong button)</button>` : ''}
-      ${cur ? '<div class="section"><h4>Notes on this door</h4><div id="doorNotes"></div></div>' : (where.tract ? '<div class="meta" style="margin-top:8px">Tap a button first, then you can add notes to this door.</div>' : '')}
+      ${cur ? '<div class="section"><h4>Notes on this home</h4><div id="doorNotes"></div></div>' : ''}
       <div class="lookrow"><a class="btn ghost" href="https://maps.apple.com/?daddr=${where.lat},${where.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
     document.getElementById('doorClose').onclick = () => { doorOpen = null; closeDoor(); };
     const input = document.getElementById('doorAddr');
@@ -1481,7 +1501,7 @@
     };
     if (cur) {
       paintDoorNotes(where);
-      K.loadTract(where.tract).then(() => { if (doorOpen === where.key) { const ta = document.querySelector('#doorNotes textarea.note'); if (!ta || !ta.value) paintDoorNotes(where); } }).catch(() => { /* offline: what we have */ });
+      K.loadTract(where.tract).then(() => { if (doorOpen === where.key) paintDoorNotes(where); }).catch(() => { /* offline: what we have */ });
     }
     if (!addr) {
       lookupAddress(where.lat, where.lon).then((a) => {

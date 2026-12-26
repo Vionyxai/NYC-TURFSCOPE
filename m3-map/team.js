@@ -429,21 +429,24 @@
 
     // Everything for one tract: house statuses, notes and tags.
     async function loadTract(tract) {
+      // Anything still on its way up when we ask stays on screen even if it lands after the answer was read.
+      const waiting = { knock: pendingKeys('knock', 'bbl'), note: pendingKeys('note', 'client_id'), tag: pendingKeys('tag', 'client_id') };
+      const both = (kind, key) => new Set([...waiting[kind], ...pendingKeys(kind, key)]);
       const [rows, ns, ts] = await Promise.all([
         call(`/rest/v1/latest_knocks?tract=eq.${encodeURIComponent(tract)}&select=bbl,tract,address,status,followup,knocked_at,client_id,rep,lat,lon`)
           .catch((e) => (e.status === 400 ? call(`/rest/v1/latest_knocks?tract=eq.${encodeURIComponent(tract)}&select=bbl,tract,address,status,followup,knocked_at,client_id,rep`) : Promise.reject(e))),  // before 018
         call(`/rest/v1/team_notes?tract=eq.${encodeURIComponent(tract)}&lat=is.null&select=client_id,tract,bbl,address,lat,lon,body,noted_at,rep`),
         call(`/rest/v1/team_tags?tract=eq.${encodeURIComponent(tract)}&select=client_id,tract,label,tagged_at,rep`).catch((e) => (e.status === 404 ? null : Promise.reject(e))),  // 404 until 005 is run
       ]);
-      const pendTags = pendingKeys('tag', 'client_id');
+      const pendTags = both('tag', 'client_id');
       if (ts) {
         for (const [id, x] of tags) if (x.tract === tract && !pendTags.has(id)) tags.delete(id);
         for (const x of ts) tags.set(x.client_id, { ...x, mine: !!me && x.rep === me.name });
       }
-      const pend = pendingKeys('knock', 'bbl');
+      const pend = both('knock', 'bbl');
       for (const [bbl, k] of byBbl) if (k.tract === tract && !pend.has(bbl)) byBbl.delete(bbl);
       for (const r of rows || []) if (!pend.has(r.bbl)) byBbl.set(r.bbl, { ...r, mine: !!me && r.rep === me.name });
-      const pendNotes = pendingKeys('note', 'client_id');
+      const pendNotes = both('note', 'client_id');
       for (const [id, n] of notes) if (n.tract === tract && n.lat == null && !pendNotes.has(id)) notes.delete(id);
       for (const n of ns || []) notes.set(n.client_id, { ...n, mine: !!me && n.rep === me.name });
       emit();

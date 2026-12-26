@@ -327,7 +327,7 @@ t('training: every part of the app has a lesson, and every "Show me" points at a
   assert.ok(ids.includes('scorecard'), 'there is a lesson for the KPI scorecard');
   assert.ok(!ids.includes('walk') && !ids.includes('knock'), 'walk lists were taken out of the app (2026-12): no lesson for them');
   const text = lessons.flatMap((l) => l.steps.map((st) => st.text)).join(' ');
-  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'Not home', 'Not interested', 'Warm lead', 'Call back', 'Cut turf', 'Remove cut', 'Copy', 'Undo my tap', 'Notes on this door', 'View as'.split(' ')[0]])
+  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'Not home', 'Not interested', 'Warm lead', 'Call back', 'Cut turf', 'Remove cut', 'Copy', 'Undo my tap', 'Notes on this home', 'Save note only', 'View as'.split(' ')[0]])
     assert.ok(text.includes(label), `training mentions ${label}`);
   const s0 = summary([]);
   assert.deepEqual([s0.done, s0.total, s0.next], [0, lessons.length, 'start']);
@@ -1228,6 +1228,19 @@ await at('door notes: a note on a pinned door, seen by the team on that door; un
   await gio.undo(w.bbl); await gio.loadDoors();
   assert.equal(gio.latest(w.bbl), null);
   assert.equal(sb.knocks.filter((k) => k.bbl === w.bbl).length, 0);
+});
+await at('a note sent while the area is reloading stays on screen', async () => {
+  const sb = makeTeam();
+  const k = app(sb, memoryStorage()); await k.signIn('gio@x.com', 'pw-gio');
+  const d = k.addDoor({ tract: TR, lat: 40.6870, lon: -73.8038, status: 'interested' }); await k.flush();
+  sb.state.offline = true;
+  k.addNote({ tract: TR, bbl: d.bbl, body: 'Wife decides' });
+  await k.flush();
+  sb.state.offline = false;
+  await Promise.all([k.loadTract(TR), k.flush()]);   // the reload asks before the note lands
+  assert.equal(k.notesFor({ bbl: d.bbl }).length, 1);
+  await k.loadTract(TR);
+  assert.equal(k.notesFor({ bbl: d.bbl }).length, 1, 'and it is there after the next reload too');
 });
 await at('door pins: before 018 is run the map just has none (nothing breaks)', async () => {
   const sb = makeTeam(); sb.state.no018 = true;
