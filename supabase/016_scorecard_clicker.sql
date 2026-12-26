@@ -1,6 +1,6 @@
 -- 016: the door clicker (clicker-execution.md, Step 2). One tap per door on the phone; the
 -- database stores every tap and adds them up into 9 of the scorecard's numbers.
--- TEST first. Nothing goes on the live project until Gio types "apply to live".
+-- Already applied on the live project on Dec 26, 2026 (Gio typed "apply to live"), so there is nothing to run there.
 -- Run once in the Supabase SQL Editor after 015. Safe to run twice. Nothing is deleted, and no
 -- number anyone already saved changes. The hub's tables are not touched.
 --
