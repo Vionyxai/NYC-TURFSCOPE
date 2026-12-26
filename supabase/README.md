@@ -93,6 +93,14 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 ## Step 4n: Christian joins
 `supabase/014_add_christian.sql` adds Christian (closer and setter, gold on the map, not an admin). On the live project Christian was already added on Dec 12 through the GNS hub, so there is nothing to run there. His login works on TurfScope, the KPI scorecard and the GNS hub because his login email matches his rep row.
 
+## Step 4o: deals cancelled and installed on the scorecard
+`supabase/015_scorecard_cancel_install.sql` adds **Deals cancelled** and **Deals installed** to each scorecard day (logged on the day it happened; blank stays blank), and to the admin team view, the per-tract numbers and the Claude link. Reflections stay private as in 013. Already applied on the live project on Dec 11, so there is nothing to run there. Safe to run twice. Nothing is deleted.
+
+## Connected tools on this database
+- **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015).
+- **GNS hub** (repo `Vionyxai/GNS-HUB`): the team schedule. Its own migrations (0001 onward) live in that repo, not here. They add hub-only tables and functions, and hub appointments (`source = 'hub'`) show on TurfScope's map once they have an address. Appointments TurfScope books keep `source = 'turfscope'`. Nobody deletes appointments; a cancel is a status.
+- All three use the same logins: a login works once its email matches the rep's row (step 4).
+
 ## Step 5: connect the app
 1. **Project Settings → API Keys** (or **API**). Copy:
    - **Project URL**, like `https://abcd1234.supabase.co`
