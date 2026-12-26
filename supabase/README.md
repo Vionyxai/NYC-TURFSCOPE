@@ -107,7 +107,7 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 - **Door pins.** Reps press and hold on a house and tap Not home, Not interested, Warm lead or Call back. Each tap is a row in `knocks` with the house's spot (`lat`, `lon`). The house key is the spot (`P 40.71234 -73.81234`), so a later tap on the same house replaces what the map shows, and every tap is kept. Door counts, the scoreboard and My fit count them like any knock.
 - **Turf cuts.** A leader draws an area on the map and cuts it for a rep (`turf_cuts`, shown through `team_turf_cuts` with who it's for and who cut it). Leaders are TurfScope admins plus anyone the GNS hub made an owner or manager (`can_cut_turf()`, which reads the hub's `hub_role` if it's there). The whole team sees every cut; others get a heads-up there but can still knock. Removing a cut keeps it as history, stamped with who removed it. Nobody can delete one.
 
-Run it after 017 on the live project only once Gio types "apply to live". Safe to run twice. Nothing is deleted, and no existing row changes.
+Already applied on the live project on Dec 26, 2026 (Gio typed "apply to live"), so there is nothing to run there. Safe to run twice. Nothing is deleted, and no existing row changes.
 
 ## Connected tools on this database
 - **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017).

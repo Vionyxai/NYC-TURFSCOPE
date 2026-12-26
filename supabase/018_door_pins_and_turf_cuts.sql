@@ -1,5 +1,5 @@
 -- 018: door pins and turf cutting.
--- TEST first. On the live project only after Gio types "apply to live".
+-- Already applied on the live project on Dec 26, 2026 (Gio typed "apply to live").
 -- Run once in the Supabase SQL Editor after 017. Safe to run twice. Nothing is deleted, and no
 -- existing knock, note or number changes. The hub's tables and columns are not touched.
 --
