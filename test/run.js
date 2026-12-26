@@ -322,12 +322,12 @@ t('training: every part of the app has a lesson, and every "Show me" points at a
     }
   }
   // Every part of TurfScope is covered (add a lesson here when a feature is added).
-  for (const need of ['start', 'map', 'card', 'target', 'color', 'best', 'fit', 'turf', 'tags', 'search', 'pins', 'appts', 'mystuff', 'street', 'leaders'])
+  for (const need of ['start', 'map', 'card', 'target', 'color', 'best', 'fit', 'turf', 'tags', 'search', 'doors', 'cuts', 'pins', 'appts', 'mystuff', 'street', 'leaders'])
     assert.ok(ids.includes(need), `there is a lesson for ${need}`);
   assert.ok(ids.includes('scorecard'), 'there is a lesson for the KPI scorecard');
   assert.ok(!ids.includes('walk') && !ids.includes('knock'), 'walk lists were taken out of the app (2026-12): no lesson for them');
   const text = lessons.flatMap((l) => l.steps.map((st) => st.text)).join(' ');
-  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'View as'.split(' ')[0]])
+  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'Not home', 'Not interested', 'Warm lead', 'Call back', 'Cut turf', 'Remove cut', 'View as'.split(' ')[0]])
     assert.ok(text.includes(label), `training mentions ${label}`);
   const s0 = summary([]);
   assert.deepEqual([s0.done, s0.total, s0.next], [0, lessons.length, 'start']);
@@ -757,6 +757,48 @@ t('Long Island walk list from the state roll: placed by location, oil on record 
 
 fs.rmSync(tmp, { recursive: true, force: true });
 
+// ---------- door pins and turf cuts: pure helpers (m3-map/turfcut.js) + config ----------
+t('turf cuts: point in shape, shape rules, house keys, snapping to a pinned door', () => {
+  const c = {};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'm3-map', 'turfcut.js'), 'utf8'), { window: c });
+  const TC = c.TurfCut;
+  const sq = [[40.712, -73.795], [40.716, -73.795], [40.716, -73.789], [40.712, -73.789]];
+  assert.ok(TC.pointInShape(40.714, -73.792, sq), 'inside');
+  assert.ok(!TC.pointInShape(40.718, -73.792, sq), 'north of it');
+  assert.ok(!TC.pointInShape(40.714, -73.799, sq), 'west of it');
+  assert.equal(TC.shapeProblem(sq), null);
+  assert.match(TC.shapeProblem(sq.slice(0, 2)), /3 corners/);
+  assert.match(TC.shapeProblem([[40.712, -73.795], [40.716, -73.789], [40.716, -73.795], [40.712, -73.789]]), /cross/, 'a bow tie');
+  assert.match(TC.shapeProblem([[40.7, -73.8], [40.71, -73.8], [43, -73.8]]), /inside the turf area/);
+  assert.match(TC.shapeProblem(Array.from({ length: 61 }, (_, i) => [40.7 + 0.01 * Math.cos(i / 10), -73.8 + 0.01 * Math.sin(i / 10)]), 60), /at most 60/);
+  assert.equal(TC.houseKey(40.7123456, -73.8123456), 'P 40.71235 -73.81235');
+  assert.match(TC.houseKey(40.7123456, -73.8123456), /^[0-9A-Za-z][0-9A-Za-z ./-]{3,39}$/, 'a house key passes the knocks.bbl rule (002)');
+  const pins = [{ bbl: 'a', lat: 40.71400, lon: -73.79200 }, { bbl: 'b', lat: 40.71406, lon: -73.79200 }];   // about 7 m apart
+  assert.equal(TC.nearestPin(pins, 40.71401, -73.79200, 8).bbl, 'a', 'snaps to the closest pin');
+  assert.equal(TC.nearestPin(pins, 40.71500, -73.79200, 8), null, '100 m away is a new house');
+  assert.ok(Math.abs(TC.metres(40.714, -73.792, 40.715, -73.792) - 111.2) < 1, '0.001 degrees of latitude is about 111 m');
+  const cuts = [{ shape: sq, rep: 'Christian' }, { shape: sq, rep: 'Kai', ended_at: '2026-12-01' }];
+  assert.equal(TC.cutsAt(cuts, 40.714, -73.792).map((x) => x.rep).join(), 'Christian', 'removed cuts don\'t count');
+  assert.equal(JSON.stringify(TC.cleanShape([[40.71234567, -73.79876543]])), '[[40.712346,-73.798765]]');
+});
+t('door pins and turf cuts: config matches 018', () => {
+  const team = readCfg('team.json');
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', '018_door_pins_and_turf_cuts.sql'), 'utf8');
+  const keys = team.knock_statuses.map((x) => x.key);
+  assert.deepEqual(team.door_pins.statuses, ['no_answer', 'not_interested', 'interested', 'come_back'], 'the four door buttons');
+  assert.ok(team.door_pins.statuses.every((k) => keys.includes(k)));
+  assert.deepEqual(team.door_pins.statuses.map((k) => team.knock_statuses.find((x) => x.key === k).label), ['Not home', 'Not interested', 'Warm lead', 'Call back']);
+  assert.ok(team.door_pins.show_days > 0 && team.door_pins.snap_metres > 0 && team.door_pins.show_from_zoom >= 12);
+  assert.match(sql, new RegExp(`char_length\\(btrim\\(name\\)\\) between 1 and ${team.turf_cut.name_max} and public\\.clean_note\\(name\\)`), 'cut name length + clean rule match team.json');
+  assert.match(sql, new RegExp(`between 3 and ${team.turf_cut.max_points}\\b`), 'most corners match team.json');
+  assert.ok(!/grant[^;]*delete[^;]*turf_cuts/i.test(sql), 'cuts are history: no delete');
+  const app = buildAppConfig({ url: 'https://abcd1234.supabase.co', key: 'sb_publishable_x' }, team, null, null, null);
+  assert.deepEqual(app.door_pins, team.door_pins);
+  assert.deepEqual(app.turf_cut, team.turf_cut);
+  const html = fs.readFileSync(path.join(ROOT, 'm3-map', 'index.html'), 'utf8');
+  assert.match(html, /<script src="turfcut\.js"><\/script>/, 'the page loads the helpers');
+});
+
 // ---------- team sync (m3-map/team.js) against a fake Supabase ----------
 console.log('team');
 const at = async (name, fn) => { await fn(); passed++; console.log('  ✓', name); };
@@ -1110,6 +1152,94 @@ await at('saved turfs: my queue, re-save updates the date, working vs queued, wo
   assert.deepEqual(sb.tables.saved_turfs.map((x) => x.tract), [QUEUED]);
   const again = app(sb, storage);                          // reopen with no signal: the list is still there
   assert.deepEqual([...again.mySaved().map((x) => x.tract)], [QUEUED]);
+});
+await at('door pins: press a house, tap a button; a later tap updates the same door; undo shows the one before', async () => {
+  const sb = makeTeam();
+  const gio = app(sb, memoryStorage()); await gio.signIn('gio@x.com', 'pw-gio');
+  const matt = app(sb, memoryStorage()); await matt.signIn('matt@x.com', 'pw-matt');
+  assert.throws(() => gio.addDoor({ lat: 40.714, lon: -73.792, status: 'no_answer' }), /inside the scored tracts/);
+  const a = gio.addDoor({ tract: TR, lat: 40.7140012, lon: -73.7920012, status: 'no_answer' });
+  assert.equal(a.bbl, 'P 40.71400 -73.79200');
+  assert.equal(gio.doorPins().length, 1, 'shows right away, before it syncs');
+  await gio.flush();
+  assert.deepEqual([sb.knocks[0].lat, sb.knocks[0].lon, sb.knocks[0].bbl], [40.714001, -73.792001, 'P 40.71400 -73.79200']);
+  clock += 60000;
+  await matt.loadDoors();
+  const seen = matt.doorPins()[0];
+  assert.deepEqual([seen.status, seen.rep, seen.lat], ['no_answer', 'Gio', 40.714001], 'the whole team sees it');
+  // Matt comes back later: the same house key, so the map shows his tap
+  matt.addDoor({ key: seen.bbl, tract: TR, lat: seen.lat, lon: seen.lon, status: 'come_back', followup: 'after_5pm' }); await matt.flush();
+  await gio.loadDoors();
+  assert.equal(gio.doorPins().length, 1, 'still one door');
+  assert.deepEqual([gio.doorPins()[0].status, gio.doorPins()[0].followup, gio.doorPins()[0].rep], ['come_back', 'after_5pm', 'Matt']);
+  assert.equal(sb.knocks.length, 2, 'both taps are kept');
+  // It counts like a knock: tract progress and the scoreboard see it
+  assert.equal((await gio.tractProgress(TR)).come_back, 1);
+  // Matt undoes his tap: Gio's Not home shows again
+  await matt.undo(seen.bbl); await matt.loadDoors();
+  assert.equal(matt.doorPins()[0].status, 'no_answer');
+  // Older than show_days: not loaded
+  clock += 31 * 86400000;
+  await gio.loadDoors();
+  assert.equal(gio.doorPins().length, 0, 'only the last 30 days show');
+  // A spot outside NYC / Long Island is refused by the database
+  gio.addDoor({ tract: TR, lat: 39.5, lon: -73.79, status: 'no_answer' }); await gio.flush();
+  assert.equal(sb.knocks.length, 1);
+});
+await at('door pins: before 018 is run the map just has none (nothing breaks)', async () => {
+  const sb = makeTeam(); sb.state.no018 = true;
+  const k = app(sb, memoryStorage()); await k.signIn('gio@x.com', 'pw-gio');
+  assert.equal(await k.loadDoors(), null);
+  assert.equal(await k.loadCuts(), null);
+  assert.equal(k.cutsReady(), false);
+  assert.equal(k.canCut(), false, 'nothing to cut into yet');
+  k.record('4012345678', TR, 'no_answer'); await k.flush();
+  assert.equal(await k.loadTract(TR), 1, 'the tract still loads without the spot columns');
+});
+await at('turf cuts: admins and hub managers cut for a rep, everyone sees who cut it, removing keeps history', async () => {
+  const sb = fakeSupabase({
+    users: { 'gio@x.com': 'pw-gio', 'matt@x.com': 'pw-matt', 'kai@x.com': 'pw-kai', 'chris@x.com': 'pw-c' },
+    reps: [
+      { id: 2, name: 'Matt', email: 'matt@x.com', is_admin: false, hub_role: 'manager' },
+      { id: 4, name: 'Gio', email: 'gio@x.com', is_admin: true },
+      { id: 5, name: 'Kai', email: 'kai@x.com', is_admin: false, hub_role: 'closer' },
+      { id: 7, name: 'Christian', email: 'chris@x.com', is_admin: false },
+      { id: 3, name: 'Cody', email: null, is_admin: false, active: false },
+    ],
+    statuses: team.knock_statuses.map((s) => s.key),
+  });
+  const gio = app(sb, memoryStorage()); await gio.signIn('gio@x.com', 'pw-gio');
+  const matt = app(sb, memoryStorage()); await matt.signIn('matt@x.com', 'pw-matt');
+  const kai = app(sb, memoryStorage()); await kai.signIn('kai@x.com', 'pw-kai');
+  const chris = app(sb, memoryStorage()); await chris.signIn('chris@x.com', 'pw-c');
+  assert.deepEqual([gio.canCut(), matt.canCut(), kai.canCut(), chris.canCut()], [true, true, false, false], 'admin and hub manager yes; closer and setter no');
+  const sq = [[40.712, -73.795], [40.716, -73.795], [40.716, -73.789], [40.712, -73.789]];
+  assert.throws(() => kai.addCut({ rep: 'Christian', shape: sq }), /Only admins and managers/);
+  assert.throws(() => gio.addCut({ rep: 'Nobody', shape: sq }), /Pick who/);
+  assert.throws(() => gio.addCut({ rep: 'Christian', name: 'call 718 555 1234', shape: sq }), /phone/);
+  assert.throws(() => gio.addCut({ rep: 'Cody', shape: sq }), /Pick who/, 'inactive reps aren\'t on the list');
+  assert.ok(!gio.repNames().includes('Cody'));
+  gio.addCut({ rep: 'Christian', name: 'Jamaica Hills north', shape: sq });
+  assert.equal(gio.cuts()[0].pending, true, 'shows right away');
+  await gio.flush();
+  matt.addCut({ rep: 'Kai', shape: sq.map(([a, b]) => [a + 0.01, b]) }); await matt.flush();
+  await chris.loadCuts();
+  const mine = chris.cuts().find((c) => c.rep === 'Christian');
+  assert.deepEqual([mine.cut_by, mine.name, mine.shape.length], ['Gio', 'Jamaica Hills north', 4], 'Christian sees his turf and who cut it');
+  assert.equal(chris.cuts().find((c) => c.rep === 'Kai').cut_by, 'Matt', 'and the cut a manager made');
+  await assert.rejects(chris.endCut(mine.client_id).then(() => { if (sb.tables.turf_cuts[0].ended_at) throw new Error('removed'); throw new Error('no change'); }), /no change/, 'a setter can\'t remove a cut');
+  await matt.endCut(mine.client_id);
+  assert.deepEqual([sb.tables.turf_cuts.length, !!sb.tables.turf_cuts[0].ended_at, sb.tables.turf_cuts[0].ended_by], [2, true, 2], 'removed by Matt, kept as history');
+  await chris.loadCuts();
+  assert.equal(chris.cuts().map((c) => c.rep).join(), 'Kai', 'removed cuts leave the map');
+  // Offline: a cut waits on the phone and goes up later
+  sb.state.offline = true;
+  gio.addCut({ rep: 'Christian', shape: sq });
+  await gio.flush();
+  assert.equal(gio.pendingCount(), 1);
+  sb.state.offline = false;
+  await gio.flush();
+  assert.equal(sb.tables.turf_cuts.length, 3);
 });
 await at('note rule in the app matches the database rule', async () => {
   const cases = { 'call 718-555-1234': 1, 'call (718) 555 1234': 1, '7185551234': 1, 'jo@gmail.com': 1, 'house 138-04, 2 dogs': 0, 'come back after 5:30pm': 0, 'Ring 3 times': 0 };

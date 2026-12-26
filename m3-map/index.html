@@ -139,6 +139,28 @@
   #hitSheet .hit-head .chip { min-height: 44px; padding: 6px 14px; }
   #hitSheet textarea.note { min-height: 56px; }
   #hitSheet .lookrow { margin-top: 8px; }
+  #doorSheet { max-height: 70%; }
+  #doorSheet .hit-head { display: flex; align-items: flex-start; gap: 10px; }
+  #doorSheet .hit-head .title { flex: 1; font-size: 17px; line-height: 1.25; }
+  #doorSheet .hit-head .chip { min-height: 44px; padding: 6px 14px; }
+  #doorSheet .lookrow { margin-top: 8px; }
+  .door-grid { margin-top: 8px; }
+  .cb-box { margin-top: 6px; }
+  .cb-box .fchips { margin: 6px 0 8px; }
+  .fchips .chip { min-height: 44px; }
+  #map { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .door-hit { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+  .door-dot { display: block; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .door-dot.pend { border-style: dashed; }
+  .cut-label { display: inline-block; transform: translate(-50%, -50%); font: 700 12px/1.2 -apple-system, sans-serif; padding: 6px 8px; border-radius: 8px; color: #fff; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .cut-bar { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 1350; display: none;
+    background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+  .cut-bar.show { display: block; }
+  body.cutting .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }   /* keep messages above the cut bar */
+  .cut-bar .cut-row { display: flex; gap: 8px; margin-top: 8px; }
+  .cut-bar .cut-row .btn { margin: 0; min-height: 44px; padding: 10px 6px; }
+  .cut-bar .btn:disabled { opacity: .45; }
+  input.cutname { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); color: var(--fg); min-height: 44px; margin: 6px 0 10px; }
   .fitline { margin: 8px 0 2px; font-size: 14px; }
   .fitline .toes, .item .toes { margin-top: 4px; color: #b45309; font-size: 13px; font-weight: 600; }
   .fitlist .item { cursor: default; }
@@ -271,6 +293,8 @@
   <div id="searchResults"></div>
 </div>
 <div class="sheet" id="hitSheet" aria-label="Appointment at this address"><div class="grab"></div><div id="hitBody"></div></div>
+<div class="sheet" id="doorSheet" aria-label="Door pin"><div class="grab"></div><div id="doorBody"></div></div>
+<div class="cut-bar" id="cutBar" role="dialog" aria-label="Cut turf"></div>
 <div class="toast" id="toast"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 
 <div class="panel" id="trainPanel" role="dialog" aria-label="Training">
@@ -300,6 +324,7 @@
 <script src="search.js"></script>
 <script src="fit.js"></script>
 <script src="training.js"></script>
+<script src="turfcut.js"></script>
 <script>
 (async function () {
   if (typeof L === 'undefined') { document.getElementById('meta').textContent = 'Map failed to load — check your connection and refresh'; return; }
@@ -323,7 +348,11 @@
   let placingPin = false;                                      // true after "Tap a spot on the map"
   let lookingAround = false;                                   // true after tapping the Street View button: the next map tap opens Street View there
   // A map tap that's meant for "drop a pin here" or "show me Street View here", not for opening what's under it.
+  let cutting = null;                                          // drawing a turf cut: { pts: [[lat, lon]], layer }
+  let holdAt = 0;                                              // when the last press and hold ended (its release isn't a tap)
   const tapIntercept = (e) => {
+    if (Date.now() - holdAt < 400) { holdAt = 0; return true; }
+    if (cutting) { addCutPoint(e.latlng.lat, e.latlng.lng); return true; }
     if (lookingAround) { lookingAround = false; paintLook(); openLook(e.latlng.lat, e.latlng.lng); return true; }
     if (placingPin) { placingPin = false; openPinEditor(e.latlng.lat, e.latlng.lng); return true; }
     return false;
@@ -470,8 +499,8 @@
   }
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
     : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
-  const K = window.TurfTeam ? window.TurfTeam.createTeam({ supabase: appCfg && appCfg.supabase, storage, fetch: window.fetch.bind(window), uuid, noteMax: appCfg && appCfg.note_max, tagMax: appCfg && appCfg.tag_max })
-    : { enabled: false, signedIn: () => false, me: () => null, latest: () => null, turf: () => null, allTurf: () => new Map(), notesFor: () => [], tagsFor: () => [], appts: () => [], apptsIn: () => [], houseNotesInTract: () => [], pins: () => [], pendingCount: () => 0, onChange: () => {} };
+  const K = window.TurfTeam ? window.TurfTeam.createTeam({ supabase: appCfg && appCfg.supabase, storage, fetch: window.fetch.bind(window), uuid, noteMax: appCfg && appCfg.note_max, tagMax: appCfg && appCfg.tag_max, doorDays: appCfg && appCfg.door_pins && appCfg.door_pins.show_days, cutNameMax: appCfg && appCfg.turf_cut && appCfg.turf_cut.name_max })
+    : { enabled: false, signedIn: () => false, me: () => null, latest: () => null, turf: () => null, allTurf: () => new Map(), notesFor: () => [], tagsFor: () => [], appts: () => [], apptsIn: () => [], houseNotesInTract: () => [], pins: () => [], doorPins: () => [], cuts: () => [], canCut: () => false, pendingCount: () => 0, onChange: () => {} };
   // Appointments shown: 'mine' (the default: only the ones I booked) or 'team' (everyone's). One choice per phone.
   // Only changes what's shown; the team's appointments are still loaded for results, My fit and toes warnings.
   let apptView = 'mine';
@@ -498,6 +527,14 @@
   // Appointment outcomes (config/team.json → appointment_statuses): Sat, Sat didn't sign, Credit fail, Closed, Delayed, Canceled, Installed.
   const ASTAT = Object.fromEntries(((appCfg && appCfg.appointment_statuses) || []).map((x) => [x.key, x]));
   const aStat = (k) => ASTAT[k] || { key: k || 'scheduled', label: 'Scheduled', color: '#2563eb', open: true };
+  // Door pins (config/team.json → door_pins, knock_statuses): Not home, Not interested, Warm lead, Call back.
+  const TC = window.TurfCut;
+  const DOOR = (appCfg && appCfg.door_pins) || { show_days: 30, snap_metres: 8, show_from_zoom: 15, statuses: ['no_answer', 'not_interested', 'interested', 'come_back'] };
+  const KSTAT = Object.fromEntries(((appCfg && appCfg.statuses) || []).map((x) => [x.key, x]));
+  const kStat = (k) => KSTAT[k] || { key: k, label: k, color: '#6b7280' };
+  const FOLLOW = (appCfg && appCfg.followups) || [];
+  const followLabel = (k) => (FOLLOW.find((f) => f.key === k) || {}).label || k;
+  const CUTCFG = (appCfg && appCfg.turf_cut) || { max_points: 60, name_max: 40 };
   const apptWhen = (a) => a.when_at || a.appt_at;
   // Still open (Scheduled / Sat / Delayed) and its time passed more than an hour ago: needs an outcome.
   const needsUpdate = (a) => aStat(a.status).open !== false && apptWhen(a) && Date.parse(apptWhen(a)) < Date.now() - 3600000;
@@ -579,7 +616,20 @@
       const ago = Math.max(0, Math.floor((Date.now() - Date.parse(r.last_knock_at)) / 86400000));
       out.push({ rep: r.rep, text: `${r.rep} knocked ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`} (${r.doors} door${r.doors === 1 ? '' : 's'})` });
     }
+    for (const c of cutsOverTract(geoid)) if (c.rep !== who) out.push({ rep: c.rep, text: cutText(c) });
     return out;
+  }
+  // Turf cuts (018): a leader drew an area for a rep. Others get a heads-up there but can still knock.
+  const cutText = (c) => `${c.cut_by || 'A leader'} cut ${c.name ? `"${c.name}"` : 'it'} for ${c.rep}`;
+  const allCuts = () => (canKnock() && K.cuts ? K.cuts() : []);
+  const othersCutAt = (lat, lon) => (TC ? TC.cutsAt(allCuts(), lat, lon).filter((c) => c.rep !== (K.me() && K.me().name)) : []);
+  function cutsOverTract(geoid) {
+    const cs = allCuts();
+    if (!cs.length || !TC) return [];
+    const f = data.features.find((x) => x.properties.geoid === geoid);
+    if (!f) return [];
+    const [la, lo] = tractCenter(geoid);
+    return cs.filter((c) => (la != null && TC.pointInShape(la, lo, c.shape)) || c.shape.some(([a, b]) => inGeom([b, a], f.geometry)));
   }
   // Heads-up before working turf a teammate has. Never blocks: any rep can still go ahead.
   const okToWork = (geoid, what) => {
@@ -686,8 +736,34 @@
       m.on('click', (e) => { L.DomEvent.stopPropagation(e); if (tapIntercept(e)) return; openPin(n); });
       m.addTo(overlay);
     }
+    // Turf cuts: a dashed outline in the rep's color, labeled "Cut for Christian by Gio". Tap the label for details.
+    for (const c of allCuts()) {
+      const col = repColor(c.rep);
+      L.polygon(c.shape, { color: col, weight: 3, dashArray: '8 6', fillColor: col, fillOpacity: 0.12, interactive: false }).addTo(overlay);
+      if (map.getZoom() < 12) continue;
+      const mine = K.me() && c.rep === K.me().name;
+      const m = L.marker(TC.center(c.shape), { zIndexOffset: 700, icon: L.divIcon({ className: '', html: `<span class="cut-label" style="background:${col}">${esc(mine ? 'Cut for you' : `Cut for ${c.rep}`)} by ${esc(c.cut_by || '')}${c.pending ? ' (syncing)' : ''}</span>`, iconSize: null }) });
+      m.on('click', (e) => { L.DomEvent.stopPropagation(e); if (tapIntercept(e)) return; openCut(c); });
+      m.addTo(overlay);
+    }
+    drawDoors();
+  }
+  // Door pins: a small dot in the status color, drawn only when zoomed in and only on screen (there can be thousands).
+  const doorLayer = L.layerGroup().addTo(map);
+  function drawDoors() {
+    doorLayer.clearLayers();
+    if (!canKnock() || !K.doorPins || map.getZoom() < (DOOR.show_from_zoom || 15)) return;
+    const b = map.getBounds().pad(0.25);
+    for (const k of K.doorPins()) {
+      if (!b.contains([k.lat, k.lon])) continue;
+      const st = kStat(k.status);
+      const m = L.marker([k.lat, k.lon], { zIndexOffset: 300, icon: L.divIcon({ className: '', html: `<span class="door-hit"><span class="door-dot${k.pending ? ' pend' : ''}" style="background:${st.color}" title="${esc(st.label)} · ${esc(k.rep || '')}"></span></span>`, iconSize: [44, 44], iconAnchor: [22, 22] }) });
+      m.on('click', (e) => { L.DomEvent.stopPropagation(e); if (tapIntercept(e)) return; openDoor(doorAt(k.lat, k.lon)); });
+      m.addTo(doorLayer);
+    }
   }
   map.on('zoomend', () => drawOverlay());
+  map.on('moveend', () => drawDoors());
 
   function render() {
     countAppts();
@@ -729,6 +805,7 @@
   function openSheet(p) {
     cardOpen = p;
     document.getElementById('hitSheet').classList.remove('open');
+    document.getElementById('doorSheet').classList.remove('open');
     const fuel = p.fuel || {};
     const parts = p.parts || {};
     const w = summary.weights || {};
@@ -924,6 +1001,7 @@
       <div class="hit-head"><div class="title">${esc(hit.label)}</div><button class="chip" id="hitClose">Close</button></div>
       <div class="meta">${p ? `${esc(p.county_name)} · tract ${esc(p.geoid.slice(5))} · TurfScore <b style="color:${colorFor(p.score)}">${p.score}</b>` : 'Outside TurfScope’s turf area'}</div>
       ${hit.kind === 'exact' ? '' : `<div class="meta" style="color:#b45309;margin-top:4px">Close match only (${esc(KIND_LABEL[hit.kind] || '')}). The appointment keeps the address you typed: ${esc(hit.address)}. Check the red dot before you save.</div>`}
+      ${canKnock() && p ? `<div class="meta" style="margin-top:10px"><b>Mark this door</b></div><div id="hitDoor">${doorBlock(doorAt(hit.lat, hit.lon, { tract: hit.geoid, address: hit.address }))}</div><div class="meta" style="margin-top:10px"><b>Or book it</b></div>` : ''}
       ${canKnock() ? `<label class="field" style="margin:10px 0 0">Appointment time (optional)<input class="when" type="datetime-local" id="hitWhen" min="${localNow()}"></label>
         <textarea class="note" id="hitNote" maxlength="${NOTE_MAX}" placeholder="Note (optional), e.g. “Quote for 3 heads” — no names or phone numbers"></textarea>
         <div class="err" id="hitErr"></div>
@@ -931,6 +1009,8 @@
         : '<button class="btn" id="hitSignIn" style="margin-top:10px">Sign in to set appointments</button>'}
       <div class="lookrow">${p ? '<button class="btn ghost" id="hitCard">Tract details</button>' : ''}<a class="btn ghost" style="text-align:center;text-decoration:none" href="https://maps.apple.com/?daddr=${hit.lat},${hit.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
     document.getElementById('hitClose').onclick = closeHit;
+    const hd = document.getElementById('hitDoor');
+    if (hd) wireDoor(hd, doorAt(hit.lat, hit.lon, { tract: hit.geoid, address: hit.address }), closeHit);
     const card = document.getElementById('hitCard');
     if (card) card.onclick = () => { closeHit(); openSheet(p); };
     const si = document.getElementById('hitSignIn');
@@ -1026,7 +1106,7 @@
   // Team-wide: who has which turf, and the pins. Redraw the map only when that changes.
   let teamSig = '';
   // Anything that changes what the map draws: turf, pins, appointments.
-  const teamSignature = () => [...K.allTurf().values()].map((t) => t.tract + t.status + t.rep).join() + '|' + K.pins().map((n) => n.client_id).join() + '|' + K.appts().map((a) => a.client_id + a.status + (a.when_at || '')).join() + '|' + ((K.repResults && K.repResults()) || []).map((r) => r.rep + r.tract + r.doors + r.appts + r.closed + r.last_knock_at).join() + '|' + scoreRows().map((r) => r.rep + r.tract + r.knocked + r.appts_set).join();
+  const teamSignature = () => [...K.allTurf().values()].map((t) => t.tract + t.status + t.rep).join() + '|' + K.pins().map((n) => n.client_id).join() + '|' + (K.doorPins ? K.doorPins() : []).map((k) => k.client_id + (k.pending ? 1 : 0)).join() + '|' + allCuts().map((c) => c.client_id + (c.pending ? 1 : 0)).join() + '|' + K.appts().map((a) => a.client_id + a.status + (a.when_at || '')).join() + '|' + ((K.repResults && K.repResults()) || []).map((r) => r.rep + r.tract + r.doors + r.appts + r.closed + r.last_knock_at).join() + '|' + scoreRows().map((r) => r.rep + r.tract + r.knocked + r.appts_set).join();
   function syncTeam() {
     if (!canKnock()) return;
     K.loadSaved().then(() => { paintAcct(); paintSaved(); }).catch(() => { /* offline */ });
@@ -1034,6 +1114,8 @@
       const sig = teamSignature();
       if (sig !== teamSig) { teamSig = sig; render(); }
     }).catch(() => { /* offline */ });
+    if (K.loadDoors) K.loadDoors().catch(() => { /* offline */ });
+    if (K.loadCuts) K.loadCuts().catch(() => { /* offline */ });
     if (FIT && K.loadRepResults) K.loadRepResults().then(() => paintAcct()).catch(() => { /* offline: keep the last copy */ });
     if (K.loadScorecard) K.loadScorecard().then(() => { if (cardOpen && document.getElementById('sheet').classList.contains('open')) paintTractTeam(cardOpen); }).catch(() => { /* offline */ });
   }
@@ -1279,6 +1361,190 @@
     document.getElementById('pinClose').onclick = closeAll;
     document.getElementById('noteSheet').classList.add('open');
   }
+  // ---------- Door pins: Not home, Not interested, Warm lead, Call back ----------
+  // Press and hold on a house (or search it). A press within snap_metres of a door already pinned opens that door,
+  // so a later tap updates it. Each tap is a knock with a spot, stamped with the rep.
+  const closeDoor = () => document.getElementById('doorSheet').classList.remove('open');
+  function doorAt(lat, lon, extra = {}) {
+    const near = TC ? TC.nearestPin(K.doorPins ? K.doorPins() : [], lat, lon, DOOR.snap_metres || 8) : null;
+    if (near) return { key: near.bbl, lat: near.lat, lon: near.lon, tract: near.tract, address: near.address || extra.address || null };
+    return { key: TC ? TC.houseKey(lat, lon) : null, lat, lon, tract: extra.tract || tractAtPoint(lat, lon), address: extra.address || null };
+  }
+  // The four buttons (plus the call-back times), the same in the door tab and the search tab.
+  function doorBlock(where) {
+    if (!where.tract) return '<div class="meta" style="margin-top:8px">Door pins go inside the scored tracts.</div>';
+    const cur = where.key ? K.latest(where.key) : null;
+    const warn = othersCutAt(where.lat, where.lon);
+    return `${warn.length ? `<div class="toes">Heads up: ${esc(warn.map(cutText).join(' · '))}. You can still knock it.</div>` : ''}
+      <div class="kgrid door-grid">${(DOOR.statuses || []).map((k) => `<button data-door="${esc(k)}" class="${cur && cur.status === k ? 'cur' : ''}" style="background:${kStat(k).color}">${esc(kStat(k).label)}</button>`).join('')}</div>
+      <div class="cb-box" style="display:none"><div class="meta">When to call back (optional)</div>
+        <div class="row fchips">${FOLLOW.map((f) => `<button class="chip" data-f="${esc(f.key)}">${esc(f.label)}</button>`).join('')}</div>
+        <button class="btn cb-save" style="background:${kStat('come_back').color};color:#fff">Save call back</button></div>
+      <div class="err door-err"></div>`;
+  }
+  function wireDoor(root, where, after) {
+    let follow = null;
+    const save = (status, followup) => {
+      const cur = where.key ? K.latest(where.key) : null;
+      try {
+        const row = K.addDoor({ key: where.key, tract: where.tract, lat: where.lat, lon: where.lon, address: where.address || (cur && cur.address), status, followup });
+        toast(`${kStat(status).label}${followup ? ` · ${followLabel(followup)}` : ''}${row.address ? ` · ${row.address}` : ''}`, async () => { await K.undo(row.bbl); drawDoors(); });
+        drawDoors();
+        if (after) after();
+      } catch (ex) { const e = root.querySelector('.door-err'); if (e) e.textContent = ex.message; }
+    };
+    root.querySelectorAll('[data-door]').forEach((b) => (b.onclick = () => {
+      if (b.dataset.door === 'come_back') {
+        root.querySelector('.cb-box').style.display = '';
+        root.querySelectorAll('[data-door]').forEach((x) => x.classList.toggle('cur', x === b));
+        return;
+      }
+      save(b.dataset.door);
+    }));
+    root.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
+      follow = follow === b.dataset.f ? null : b.dataset.f;
+      root.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('on', x.dataset.f === follow));
+    }));
+    const cb = root.querySelector('.cb-save');
+    if (cb) cb.onclick = () => save('come_back', follow);
+  }
+  function openDoor(where) {
+    if (!canKnock()) { openAcct(); return; }
+    closeHit(); closeAll();
+    document.getElementById('sheet').classList.remove('open');
+    const cur = where.key ? K.latest(where.key) : null;
+    const me = K.me();
+    const f = where.tract ? data.features.find((x) => x.properties.geoid === where.tract) : null;
+    const st = cur ? kStat(cur.status) : null;
+    const body = document.getElementById('doorBody');
+    body.innerHTML = `
+      <div class="hit-head"><div class="title">${esc(where.address || (cur ? 'This door' : 'Pin this door'))}</div><button class="chip" id="doorClose">Close</button></div>
+      <div class="meta">${cur ? `Now <b style="color:${st.color}">${esc(st.label)}</b>${cur.followup ? ` (${esc(followLabel(cur.followup))})` : ''} · ${esc(cur.rep || '')} · ${esc(fmtWhen(cur.knocked_at))}${cur.pending ? ' · waiting to sync' : ''}${cur.failed ? ' · NOT SAVED' : ''}`
+        : f ? `${esc(f.properties.county_name)} · tract ${esc(where.tract.slice(5))} · the whole team sees it` : 'Outside the scored tracts'}</div>
+      <div id="doorBtns">${doorBlock(where)}</div>
+      <div class="lookrow">${cur && (cur.mine || (me && me.is_admin)) ? '<button class="btn ghost" id="doorUndo">Undo last tap</button>' : ''}<a class="btn ghost" href="https://maps.apple.com/?daddr=${where.lat},${where.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
+    document.getElementById('doorClose').onclick = closeDoor;
+    wireDoor(document.getElementById('doorBtns'), where, closeDoor);
+    const u = document.getElementById('doorUndo');
+    if (u) u.onclick = async () => { try { await K.undo(cur.bbl); closeDoor(); drawDoors(); toast('Last tap undone'); } catch (ex) { toast(`Couldn't undo: ${ex.message}`); } };
+    document.getElementById('doorSheet').classList.add('open');
+  }
+  // Press and hold. iPhone home-screen apps don't always get a long-press event, so touch is timed here;
+  // right-click (computer) and Android's long-press come in as contextmenu.
+  function pressAt(lat, lon) {
+    if (cutting) return;
+    if (!canKnock()) { toast('Sign in to pin doors'); return; }
+    holdAt = Date.now();
+    if (navigator.vibrate) navigator.vibrate(15);
+    openDoor(doorAt(lat, lon));
+  }
+  (function () {
+    const el = map.getContainer();
+    let timer = null, start = null, fired = false;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    el.addEventListener('touchstart', (e) => {
+      cancel();
+      fired = false;
+      if (e.touches.length !== 1 || (e.target.closest && e.target.closest('.leaflet-control'))) return;
+      const t = e.touches[0];
+      start = [t.clientX, t.clientY];
+      timer = setTimeout(() => {
+        timer = null;
+        const r = el.getBoundingClientRect();
+        const ll = map.containerPointToLatLng([start[0] - r.left, start[1] - r.top]);
+        fired = true;
+        pressAt(ll.lat, ll.lng);
+      }, 500);
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (timer && (e.touches.length > 1 || !t || Math.hypot(t.clientX - start[0], t.clientY - start[1]) > 10)) cancel(); }, { passive: true });
+    el.addEventListener('touchend', () => { cancel(); if (fired) holdAt = Date.now(); fired = false; });
+    el.addEventListener('touchcancel', cancel);
+    map.on('contextmenu', (e) => { if (Date.now() - holdAt < 1000) return; pressAt(e.latlng.lat, e.latlng.lng); });
+  })();
+
+  // ---------- Turf cuts: a leader draws an area for a rep ----------
+  function startCut() {
+    if (!K.canCut || !K.canCut()) return;
+    closeAll(); closeDoor(); closeHit();
+    document.getElementById('sheet').classList.remove('open');
+    placingPin = false; lookingAround = false; paintLook();
+    if (cutting) cutting.layer.remove();
+    cutting = { pts: [], layer: L.layerGroup().addTo(map) };
+    map.doubleClickZoom.disable();                             // two quick corner taps shouldn't zoom the map
+    paintCutBar();
+  }
+  function stopCut() {
+    if (cutting) cutting.layer.remove();
+    cutting = null;
+    map.doubleClickZoom.enable();
+    paintCutBar();
+  }
+  function addCutPoint(lat, lon) {
+    if (cutting.pts.length >= (CUTCFG.max_points || 60)) { toast(`At most ${CUTCFG.max_points || 60} corners. Tap Done.`); return; }
+    cutting.pts.push([lat, lon]);
+    paintCutBar();
+  }
+  function paintCutBar() {
+    const bar = document.getElementById('cutBar');
+    document.body.classList.toggle('cutting', !!cutting);
+    if (!cutting) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
+    const n = cutting.pts.length;
+    cutting.layer.clearLayers();
+    if (n >= 2) (n >= 3 ? L.polygon(cutting.pts, { color: '#111827', weight: 3, dashArray: '6 6', fillOpacity: 0.1, interactive: false }) : L.polyline(cutting.pts, { color: '#111827', weight: 3, dashArray: '6 6', interactive: false })).addTo(cutting.layer);
+    cutting.pts.forEach((pt) => L.circleMarker(pt, { radius: 6, weight: 2, color: '#fff', fillColor: '#111827', fillOpacity: 1, interactive: false }).addTo(cutting.layer));
+    bar.innerHTML = `<b>Cut turf</b><div class="meta">${n < 3 ? `Tap the corners around the blocks, in order (${n} of at least 3).` : `${n} corners. Tap more, or tap Done.`}</div>
+      <div class="cut-row"><button class="btn ghost" id="cutUndo"${n ? '' : ' disabled'}>Undo corner</button><button class="btn ghost" id="cutCancel">Cancel</button><button class="btn" id="cutDone"${n >= 3 ? '' : ' disabled'}>Done</button></div>`;
+    document.getElementById('cutUndo').onclick = () => { cutting.pts.pop(); paintCutBar(); };
+    document.getElementById('cutCancel').onclick = stopCut;
+    document.getElementById('cutDone').onclick = finishCut;
+    bar.classList.add('show');
+  }
+  function finishCut() {
+    const problem = TC.shapeProblem(cutting.pts, CUTCFG.max_points || 60);
+    if (problem) { toast(problem); return; }
+    const shape = TC.cleanShape(cutting.pts);
+    let who = null;
+    const body = document.getElementById('noteBody');
+    const reps = (K.repNames ? K.repNames() : []).filter((n) => REPCOLOR[n]);
+    body.innerHTML = `<div class="title">Who is this turf for?</div>
+      <div class="meta">${shape.length} corners. The whole team sees it, with your name on it.</div>
+      <div class="row fchips" id="cutWho" style="margin:10px 0">${reps.map((n) => `<button class="chip" data-rep="${esc(n)}" style="border-color:${repColor(n)}">${esc(n)}</button>`).join('')}</div>
+      <label class="field">Name (optional)<input class="cutname" id="cutName" maxlength="${CUTCFG.name_max || 40}" placeholder="e.g. North of Hillside Ave"></label>
+      <div class="err" id="cutErr"></div>
+      <button class="btn" id="cutSave">Save cut</button>
+      <button class="btn ghost" id="cutBack">Back to drawing</button>`;
+    body.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => { who = b.dataset.rep; body.querySelectorAll('[data-rep]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    document.getElementById('cutBar').classList.remove('show');
+    document.getElementById('cutBack').onclick = () => { closeAll(); paintCutBar(); };
+    document.getElementById('cutSave').onclick = () => {
+      if (!who) { document.getElementById('cutErr').textContent = 'Pick who the turf is for.'; return; }
+      try {
+        K.addCut({ rep: who, name: document.getElementById('cutName').value, shape });
+        closeAll(); stopCut(); drawOverlay();
+        toast(`Turf cut for ${who}`);
+      } catch (ex) { document.getElementById('cutErr').textContent = ex.message; }
+    };
+    document.getElementById('noteSheet').classList.add('open');
+  }
+  function openCut(c) {
+    const body = document.getElementById('noteBody');
+    const me = K.me();
+    const mine = me && c.rep === me.name;
+    body.innerHTML = `<div class="title">${mine ? 'Cut for you' : `Cut for <span style="color:${repColor(c.rep)}">${esc(c.rep)}</span>`}</div>
+      <div class="meta">${c.name ? `${esc(c.name)} · ` : ''}cut by <b>${esc(c.cut_by || '')}</b> · ${esc(fmtWhen(c.cut_at))}${c.pending ? ' · waiting to sync' : ''}${c.failed ? ' · NOT SAVED' : ''}</div>
+      <div class="meta" style="margin-top:6px">${mine ? 'This turf is yours to work.' : `${esc(c.rep)} works this turf. You can still knock it.`}</div>
+      ${K.canCut && K.canCut() ? '<button class="btn ghost" id="cutEnd" style="margin-top:10px">Remove cut</button>' : ''}
+      <button class="btn ghost" id="cutClose">Close</button>`;
+    const end = document.getElementById('cutEnd');
+    if (end) end.onclick = async () => {
+      if (!confirm(`Remove the turf cut for ${c.rep}? It stays in the history.`)) return;
+      try { await K.endCut(c.client_id); closeAll(); drawOverlay(); toast('Cut removed'); } catch (ex) { toast(`Couldn't remove: ${ex.message}`); }
+    };
+    document.getElementById('cutClose').onclick = closeAll;
+    document.getElementById('noteSheet').classList.add('open');
+  }
+  const goCut = (c) => { closeAll(); map.fitBounds(L.latLngBounds(c.shape), { maxZoom: 17, padding: [30, 30] }); };
+
   // ---------- Appointments: pinned on the map for the whole team ----------
   const fmtAppt = (iso) => (iso ? new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No time set');
   const localNow = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
@@ -1450,6 +1716,8 @@
         <button class="btn ghost" id="acctTrain" style="margin-top:10px">Training: how to use TurfScope</button>
         <div class="warn" style="margin-top:10px">${n ? `<b>${n} change${n === 1 ? '' : 's'} waiting to sync.</b> They're saved on this phone and go up as soon as you have signal.` : 'Everything synced.'}</div>
         ${n ? '<button class="btn" id="acctSync">Sync now</button>' : ''}
+        <div class="section"><h4>My doors today</h4><div id="myDoorCounts" class="meta"></div><div id="myDoors" class="mine-list"></div></div>
+        ${K.canCut && K.canCut() ? '<div class="section"><h4>Turf cuts</h4><button class="btn" id="cutStart">Cut turf for a rep</button><div id="allCuts" class="mine-list"></div></div>' : ''}
         <div class="section"><h4>Appointments</h4><div class="seg apptview" style="margin-top:4px"><button data-av="mine" class="${apptView === 'mine' ? 'on' : ''}">Mine</button><button data-av="team" class="${apptView === 'team' ? 'on' : ''}">Team</button></div></div>
         <div class="section" id="apptDueBox" style="display:none"><h4>${apptView === 'team' ? 'Team appointments' : 'My appointments'} that need an update</h4><div id="apptDue" class="mine-list"></div></div>
         <div class="section"><h4>${apptView === 'team' ? 'Team' : 'My'} upcoming appointments</h4><div id="apptList" class="mine-list"></div></div>
@@ -1471,6 +1739,28 @@
         return `<div class="item" data-go="${esc(t.tract)}"><div class="a">${pp ? `${esc(pp.county_name)} · tract ${esc(t.tract.slice(5))}` : esc(t.tract)}<small>${esc((TURF[t.status] || {}).label || t.status)} · ${esc(fmtWhen(t.set_at))}${pp ? ` · ${pp.homes.toLocaleString()} homes` : ''}</small></div></div>`;
       }).join('') : '<div class="meta">Nothing claimed yet. Open a tract and tap Claim.</div>';
       document.querySelectorAll('#myTurf [data-go]').forEach((x) => (x.onclick = () => goTract(x.dataset.go)));
+      // Turf a leader cut for me, with who cut it and when (shown first in My turf).
+      const cutRow = (c, forMe) => `<div class="item" data-cut="${esc(c.client_id)}"><div class="a">${forMe ? 'Cut for you' : `For <b style="color:${repColor(c.rep)}">${esc(c.rep)}</b>`}${c.name ? ` · ${esc(c.name)}` : ''}<small>Cut by ${esc(c.cut_by || '')} · ${esc(fmtWhen(c.cut_at))}${c.pending ? ' · waiting to sync' : ''}</small></div></div>`;
+      const myCuts = allCuts().filter((c) => c.rep === me.name);
+      if (myCuts.length) document.getElementById('myTurf').insertAdjacentHTML('afterbegin', myCuts.map((c) => cutRow(c, true)).join(''));
+      const cutList = document.getElementById('allCuts');
+      if (cutList) cutList.innerHTML = allCuts().length ? allCuts().map((c) => cutRow(c, false)).join('') : '<div class="meta">No turf cut yet.</div>';
+      document.querySelectorAll('#acctBody [data-cut]').forEach((x) => (x.onclick = () => { const c = allCuts().find((y) => y.client_id === x.dataset.cut); if (c) { goCut(c); openCut(c); } }));
+      const cs = document.getElementById('cutStart');
+      if (cs) cs.onclick = startCut;
+      // My doors today: what I tapped today, then my call backs and warm leads (newest first).
+      const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+      const myDoorPins = (K.doorPins ? K.doorPins() : []).filter((k) => k.rep === me.name);
+      const today = myDoorPins.filter((k) => Date.parse(k.knocked_at) >= startOfDay.getTime());
+      document.getElementById('myDoorCounts').innerHTML = today.length
+        ? `${today.length} door${today.length === 1 ? '' : 's'} · ` + (DOOR.statuses || []).map((st) => `<b style="color:${kStat(st).color}">${esc(kStat(st).label)}</b> ${today.filter((k) => k.status === st).length}`).join(' · ')
+        : 'No doors pinned today. Press and hold a house on the map.';
+      const leads = myDoorPins.filter((k) => k.status === 'come_back' || k.status === 'interested').sort((a, b) => (a.knocked_at < b.knocked_at ? 1 : -1)).slice(0, 40);
+      document.getElementById('myDoors').innerHTML = leads.map((k) => `<div class="item" data-door-go="${esc(k.bbl)}"><div class="a"><b style="color:${kStat(k.status).color}">${esc(kStat(k.status).label)}</b>${k.followup ? ` (${esc(followLabel(k.followup))})` : ''} · ${esc(k.address || `tract ${k.tract.slice(5)}`)}<small>${esc(fmtWhen(k.knocked_at))}</small></div></div>`).join('');
+      document.querySelectorAll('#myDoors [data-door-go]').forEach((x) => (x.onclick = () => {
+        const k = K.latest(x.dataset.doorGo); if (!k) return;
+        closeAll(); map.setView([k.lat, k.lon], Math.max(map.getZoom(), 18)); openDoor(doorAt(k.lat, k.lon));
+      }));
       const all = shownAppts();
       const apptRow = (a) => `<div class="item" data-appt="${esc(a.client_id)}"><div class="a">${esc(fmtAppt(apptWhen(a)))} · ${esc(a.address || (a.tract ? `tract ${a.tract.slice(5)}` : 'map pin'))}<small>${statusChip(a)} <b style="color:${repColor(a.rep)}">${esc(a.rep || '')}</b>${a.note ? ` · ${esc(a.note.slice(0, 60))}` : ''}</small></div></div>`;
       const due = all.filter((a) => needsUpdate(a)).sort((x, y) => (x.rep === me.name ? 0 : 1) - (y.rep === me.name ? 0 : 1));

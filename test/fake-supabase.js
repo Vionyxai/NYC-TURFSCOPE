@@ -2,7 +2,7 @@
 // It mirrors the rules in supabase/001_team_tracking.sql closely enough to test the app logic offline.
 // (The real rules are tested against Postgres by supabase/tests/rls_test.sql.)
 export function fakeSupabase({ users, reps, statuses, turfStatuses = ['claimed', 'finished', 'avoid', 'open'] }) {
-  const tables = { knocks: [], turf_log: [], notes: [], saved_turfs: [], area_tags: [], appointments: [], appointment_updates: [], scorecard_days: [] };
+  const tables = { knocks: [], turf_log: [], notes: [], saved_turfs: [], area_tags: [], appointments: [], appointment_updates: [], scorecard_days: [], turf_cuts: [] };
   const tokens = new Map();          // access token -> email
   const refreshTokens = new Map();   // refresh token -> email
   let n = 0, ids = 0;
@@ -52,6 +52,7 @@ export function fakeSupabase({ users, reps, statuses, turfStatuses = ['claimed',
       }
       return [...by.values()].map(({ bbls, ...r }) => r);
     },
+    team_turf_cuts: () => tables.turf_cuts.map((c) => ({ ...c, rep: repName(c.rep_id), cut_by: repName(c.cut_by), ended_by: c.ended_by ? repName(c.ended_by) : null })),
     appointment_history: () => tables.appointment_updates.map((u) => ({ ...u, rep: repName(u.rep_id) })).sort((a, b) => (a.set_at < b.set_at ? 1 : -1)),
     tract_activity: () => {
       const tracts = new Set([...tables.knocks, ...tables.notes, ...tables.turf_log].map((x) => x.tract).filter(Boolean));
@@ -73,12 +74,15 @@ export function fakeSupabase({ users, reps, statuses, turfStatuses = ['claimed',
     if (v === 'not.is.null') return r[k] != null;
     if (v === 'is.true') return r[k] !== false;
     if (v.startsWith('eq.')) return String(r[k]) === v.slice(3);
+    if (v.startsWith('gte.')) return r[k] != null && String(r[k]) >= v.slice(4);
     if (v.startsWith('in.(')) return v.slice(4, -1).split(',').includes(String(r[k]));
     return true;
   }));
   const phone = /[0-9]{3}[^0-9A-Za-z]{0,3}[0-9]{3}[^0-9A-Za-z]{0,3}[0-9]{4}/, email = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
   const check = {
-    knocks: (k) => statuses.includes(k.status),
+    knocks: (k) => statuses.includes(k.status) && (k.lat == null) === (k.lon == null) && (k.lat == null || (k.lat >= 40 && k.lat <= 42 && k.lon >= -75 && k.lon <= -71)),
+    turf_cuts: (c) => Array.isArray(c.shape) && c.shape.length >= 3 && c.shape.length <= 60 && c.shape.every((p) => p[0] >= 40 && p[0] <= 42 && p[1] >= -75 && p[1] <= -71)
+      && reps.some((r) => r.id === c.rep_id && r.active !== false) && (c.name == null || (c.name.length <= 40 && !phone.test(c.name) && !email.test(c.name))),
     turf_log: (t) => turfStatuses.includes(t.status),
     notes: (x) => x.body && x.body.trim() && x.body.length <= 280 && !phone.test(x.body) && !email.test(x.body),
     saved_turfs: (x) => /^[0-9]{11}$/.test(x.tract),
@@ -109,7 +113,23 @@ export function fakeSupabase({ users, reps, statuses, turfStatuses = ['claimed',
     if (p === '/auth/v1/logout') return json(204);
     const rep = repFor(who);
     const name = p.replace('/rest/v1/', '');
-    if (name === 'reps') return json(200, rep ? reps.filter((r) => r.active !== false).map(({ name: nm, email: em, is_admin }) => ({ name: nm, email: em, is_admin: !!is_admin })) : []);
+    if (name === 'reps') return json(200, rep ? reps.filter((r) => r.active !== false).map(({ id, name: nm, email: em, is_admin }) => ({ id, name: nm, email: em, is_admin: !!is_admin })) : []);
+    const canCut = (r) => !!r && (!!r.is_admin || ['owner', 'manager'].includes(r.hub_role));   // 018 can_cut_turf
+    if (name === 'rpc/can_cut_turf') return state.no018 ? json(404, { message: 'no function' }) : json(200, canCut(rep));
+    if (state.no018 && (name === 'team_turf_cuts' || name === 'turf_cuts' || (name === 'latest_knocks' && /lat/.test(u.searchParams.get('select') || '')))) return json(name === 'latest_knocks' ? 400 : 404, { message: 'not there before 018' });
+    if (name === 'turf_cuts' && method === 'PATCH') {        // only "remove": stamps when and who
+      const id = u.searchParams.get('client_id').replace('eq.', '');
+      const c = tables.turf_cuts.find((x) => x.client_id === id);
+      if (c && canCut(rep) && !c.ended_at) { c.ended_at = data.ended_at; c.ended_by = rep.id; }
+      return json(204);
+    }
+    if (name === 'turf_cuts' && method === 'POST') {
+      if (!canCut(rep)) return json(403, { message: 'new row violates row-level security policy for table "turf_cuts"' });
+      for (const row of data) if (!check.turf_cuts(row)) return json(400, { message: 'violates check constraint on turf_cuts' });
+      for (const row of data) if (!tables.turf_cuts.some((x) => x.client_id === row.client_id)) tables.turf_cuts.push({ ...row, id: ++ids, cut_by: rep.id, ended_at: null, ended_by: null });
+      return json(201);
+    }
+    if (name === 'turf_cuts' && method === 'DELETE') return json(403, { message: 'permission denied for table turf_cuts' });
     if (tables[name] && method === 'POST') {
       if (!rep) return json(403, { message: `new row violates row-level security policy for table "${name}"` });
       for (const row of data) if (!check[name](row)) return json(400, { message: `violates check constraint on ${name}` });

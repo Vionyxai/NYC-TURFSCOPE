@@ -37,7 +37,9 @@ export function buildAppConfig(sb, team, geocoder, personal, streetView) {
     geocoder: geocoder ? (({ note, ...g }) => g)(geocoder) : null,   // address search (sources.json → geocoder)
     street_view: streetView ? (({ note, ...s }) => s)(streetView) : null,   // Street View / aerial links (sources.json → street_view)
     refresh_seconds: team.refresh_seconds,
-    appt_bubble_below_zoom: team.appt_bubble_below_zoom,   // zoomed out further than this, appointments merge into count bubbles
+    appt_bubble_below_zoom: team.appt_bubble_below_zoom,
+    door_pins: team.door_pins || null,   // door pins: the 4 buttons, days shown, snap distance (team.json)
+    turf_cut: team.turf_cut || null,     // drawn turf cuts: most corners, longest name (team.json)   // zoomed out further than this, appointments merge into count bubbles
   };
 }
 

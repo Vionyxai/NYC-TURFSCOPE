@@ -1,4 +1,4 @@
-// TurfScope team sync: login, house knocks, turf claims, notes, pins, area tags and appointments, all offline-first.
+// TurfScope team sync: login, house knocks and door pins, turf claims and cuts, notes, pins, area tags and appointments, all offline-first.
 // Talks to Supabase with plain fetch (no library). Plain script: defines window.TurfTeam.
 // Everything the outside world touches (fetch, storage, clock) is passed in, so npm test
 // can run this file against a fake Supabase without a browser.
@@ -18,7 +18,7 @@
   }
 
   // Where each kind of entry is stored in the database.
-  const TABLE = { knock: 'knocks', turf: 'turf_log', note: 'notes', saved: 'saved_turfs', tag: 'area_tags', appt: 'appointments', apptUpd: 'appointment_updates' };
+  const TABLE = { knock: 'knocks', turf: 'turf_log', note: 'notes', saved: 'saved_turfs', tag: 'area_tags', appt: 'appointments', apptUpd: 'appointment_updates', cut: 'turf_cuts' };
 
   function createTeam(opts) {
     const sb = opts.supabase;                 // { url, key } or null when not set up
@@ -28,7 +28,9 @@
     const uuid = opts.uuid;
     const noteMax = opts.noteMax || 280;
     const tagMax = opts.tagMax || 40;
-    const K = { session: 'ts.session', queue: 'ts.queue', me: 'ts.me' };
+    const doorDays = opts.doorDays || 30;    // door pins shown on the map: the last N days
+    const cutNameMax = opts.cutNameMax || 40;
+    const K = { session: 'ts.session', queue: 'ts.queue', me: 'ts.me', reps: 'ts.reps', canCut: 'ts.canCut' };
     const listeners = new Set();
     const byBbl = new Map();                  // bbl -> latest knock (anyone's, or our pending one)
     const turfBy = new Map();                 // tract -> latest area status
@@ -40,6 +42,7 @@
     let activity = {};                        // tract -> { knocked, notes, pins, turf_status, turf_rep, last_at, last_rep }
     let results = null;                       // rep_tract_results rows (008), or null until loaded / before 008 is run
     let scorecard = null;                     // scorecard_tract_kpis rows (011): my own, or everyone's for the admin
+    let cuts = null;                          // team_turf_cuts rows still in place (018), or null before 018 is run
     let flushing = null;
 
     const read = (k, d) => { try { const v = store.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
@@ -49,6 +52,8 @@
 
     let session = read(K.session, null);      // { access_token, refresh_token, expires_at (s), email }
     let me = read(K.me, null);                 // { name, is_admin } once confirmed on the team
+    let repIds = read(K.reps, {});             // active rep name -> id (a turf cut is saved with the rep's id)
+    let canCut = read(K.canCut, false);        // admin or GNS hub owner/manager (018 can_cut_turf)
     let queue = read(K.queue, []).map((q) => (q.kind ? q : { kind: 'knock', row: q }));  // entries not yet in the database
     teamSaved = read(K2.saved, []);           // last copy we saw, so the list shows with no signal
     activity = read(K2.activity, {});
@@ -60,6 +65,7 @@
       if (q.kind === 'turf') turfBy.set(q.row.tract, { ...q.row, ...mine });
       if (q.kind === 'note') notes.set(q.row.client_id, { ...q.row, ...mine });
       if (q.kind === 'tag') tags.set(q.row.client_id, { ...q.row, ...mine });
+      if (q.kind === 'cut') { cuts = (cuts || []).filter((c) => c.client_id !== q.row.client_id); cuts.push({ ...q.row, rep: nameOf(q.row.rep_id), cut_by: me && me.name, pending: true, mine: true }); }
       if (q.kind === 'appt') appts.set(q.row.client_id, { status: 'scheduled', when_at: q.row.appt_at, ...q.row, ...mine });
       if (q.kind === 'apptUpd') {                 // show the new outcome on the appointment right away
         const a = appts.get(q.row.appt);
@@ -70,6 +76,7 @@
         teamSaved.push({ ...q.row, ...mine });
       }
     }
+    function nameOf(id) { return Object.keys(repIds).find((n) => repIds[n] === id) || ''; }
     queue.forEach(applyLocal);
 
     // ---------- HTTP ----------
@@ -144,10 +151,15 @@
 
     // Confirms this login is one of the reps. RLS only shows the reps list to team members.
     async function loadMe() {
-      const reps = await call('/rest/v1/reps?select=name,email,is_admin&active=is.true');
+      const reps = await call('/rest/v1/reps?select=id,name,email,is_admin&active=is.true');
       const mine = (reps || []).find((r) => r.email && r.email.toLowerCase() === (session.email || '').toLowerCase());
       me = mine ? { name: mine.name, is_admin: !!mine.is_admin } : null;
-      write(K.me, me);
+      repIds = Object.fromEntries((reps || []).map((r) => [r.name, r.id]));
+      write(K.me, me); write(K.reps, repIds);
+      // Admins and GNS hub owners/managers can cut turf (018). Before 018 is run: admins only, and nothing to cut into.
+      canCut = !!me && await call('/rest/v1/rpc/can_cut_turf', { method: 'POST', body: {} })
+        .then((v) => v === true).catch((e) => (e.status === 404 ? false : !!(me && me.is_admin)));
+      write(K.canCut, canCut);
       emit();
       return me;
     }
@@ -155,8 +167,8 @@
     async function signOut() {
       if (queue.length) throw new Error(`${queue.length} change(s) haven't synced yet. Get signal, tap Sync now, then sign out.`);
       try { if (session) await call('/auth/v1/logout', { method: 'POST' }); } catch (e) { /* offline is fine */ }
-      session = null; me = null; byBbl.clear(); turfBy.clear(); notes.clear(); tags.clear(); appts.clear(); teamSaved = []; activity = {};
-      write(K.session, null); write(K.me, null); write(K2.saved, null); write(K2.activity, null);
+      session = null; me = null; canCut = false; cuts = null; byBbl.clear(); turfBy.clear(); notes.clear(); tags.clear(); appts.clear(); teamSaved = []; activity = {};
+      write(K.session, null); write(K.me, null); write(K.canCut, null); write(K2.saved, null); write(K2.activity, null);
       emit();
     }
 
@@ -180,6 +192,7 @@
       if (q.kind === 'note') upd(notes, q.row.client_id);
       if (q.kind === 'tag') upd(tags, q.row.client_id);
       if (q.kind === 'appt') upd(appts, q.row.client_id);
+      if (q.kind === 'cut' && cuts) cuts = cuts.map((c) => (c.client_id === q.row.client_id ? { ...c, pending: false, failed: failed || undefined } : c));
       if (q.kind === 'apptUpd') { const a = appts.get(q.row.appt); if (a && a.lastUpdate === q.row.client_id) appts.set(q.row.appt, { ...a, statusPending: false, statusFailed: failed || undefined }); }
       if (q.kind === 'saved') teamSaved = teamSaved.map((x) => (x.client_id === q.row.client_id ? { ...x, pending: false, failed: failed || undefined } : x));
     }
@@ -238,7 +251,74 @@
       await remove('knock', cur.client_id);
       byBbl.delete(String(bbl));
       emit();
+      if (cur.lat != null) loadDoors().catch(() => {});   // a door pin: show the mark before this one
       return true;
+    }
+
+    // ---------- Door pins (018) ----------
+    // Press and hold on a house (or search it) and mark it Not home, Not interested, Warm lead or Call back.
+    // It's a knock with a spot. The house key is the spot ("P 40.71234 -73.81234"), or the key of the pin
+    // being updated, so marking the same house again replaces what the map shows (the history stays).
+    function addDoor({ key, tract, lat, lon, address, status, followup }) {
+      if (!tract) throw new Error('Door pins go inside the scored tracts.');
+      if (lat == null || lon == null) throw new Error('Pick the house on the map first.');
+      const la = Math.round(lat * 1e6) / 1e6, lo = Math.round(lon * 1e6) / 1e6;
+      return enqueue('knock', {
+        bbl: key || `P ${la.toFixed(5)} ${lo.toFixed(5)}`, tract: String(tract), address: address ? String(address).slice(0, 100) : null,
+        status, followup: followup || null, knocked_at: iso(), lat: la, lon: lo,
+      });
+    }
+    const doorPins = () => [...byBbl.values()].filter((k) => k.lat != null && k.lon != null);
+    // Everyone's door pins from the last doorDays days (newest mark per house).
+    async function loadDoors() {
+      const since = new Date(now() - doorDays * 86400000).toISOString();
+      let rows;
+      try {
+        rows = await call(`/rest/v1/latest_knocks?lat=not.is.null&knocked_at=gte.${encodeURIComponent(since)}&select=bbl,tract,address,status,followup,knocked_at,client_id,rep,lat,lon&order=knocked_at.desc&limit=5000`);
+      } catch (e) {
+        if (e.status === 400 || e.status === 404) return null;   // 018 not run yet: no spot columns
+        throw e;
+      }
+      const pend = pendingKeys('knock', 'bbl');
+      for (const [bbl, k] of byBbl) if (k.lat != null && !pend.has(bbl)) byBbl.delete(bbl);
+      for (const r of rows || []) if (!pend.has(r.bbl)) byBbl.set(r.bbl, { ...r, mine: !!me && r.rep === me.name });
+      emit();
+      return rows;
+    }
+
+    // ---------- Turf cuts (018) ----------
+    // A leader (admin, or GNS hub owner/manager) draws an area and cuts it for a rep. Everyone sees it.
+    function addCut({ rep, name, shape }) {
+      if (!canCut) throw new Error('Only admins and managers can cut turf.');
+      const id = repIds[rep];
+      if (id == null) throw new Error('Pick who the turf is for.');
+      const n = name == null ? '' : String(name).trim();
+      if (n) { const problem = noteProblem(n, cutNameMax); if (problem) throw new Error(problem.replace('in notes', 'in turf names')); }
+      if (!Array.isArray(shape) || shape.length < 3) throw new Error('Tap at least 3 corners.');
+      if (cuts == null) cuts = [];
+      return enqueue('cut', { rep_id: id, name: n || null, shape, cut_at: iso() });
+    }
+    // Remove a cut (kept in the database as history, stamped with who removed it).
+    async function endCut(clientId) {
+      const i = queue.findIndex((q) => q.kind === 'cut' && q.row.client_id === clientId);
+      if (i >= 0) { queue.splice(i, 1); write(K.queue, queue); }
+      else await call(`/rest/v1/turf_cuts?client_id=eq.${encodeURIComponent(clientId)}`, { method: 'PATCH', body: { ended_at: iso() }, headers: { Prefer: 'return=minimal' } });
+      if (cuts) cuts = cuts.filter((c) => c.client_id !== clientId);
+      emit();
+    }
+    async function loadCuts() {
+      let rows;
+      try {
+        rows = await call('/rest/v1/team_turf_cuts?ended_at=is.null&select=client_id,rep,cut_by,name,shape,cut_at&order=cut_at.desc&limit=1000');
+      } catch (e) {
+        if (e.status === 404) { cuts = null; emit(); return null; }   // 018 not run yet
+        throw e;
+      }
+      const pend = queue.filter((q) => q.kind === 'cut');
+      cuts = (rows || []).map((c) => ({ ...c, mine: !!me && c.rep === me.name }));
+      pend.forEach(applyLocal);
+      emit();
+      return cuts;
     }
 
     // ---------- Turf (area status) ----------
@@ -350,7 +430,8 @@
     // Everything for one tract: house statuses, notes and tags.
     async function loadTract(tract) {
       const [rows, ns, ts] = await Promise.all([
-        call(`/rest/v1/latest_knocks?tract=eq.${encodeURIComponent(tract)}&select=bbl,tract,address,status,followup,knocked_at,client_id,rep`),
+        call(`/rest/v1/latest_knocks?tract=eq.${encodeURIComponent(tract)}&select=bbl,tract,address,status,followup,knocked_at,client_id,rep,lat,lon`)
+          .catch((e) => (e.status === 400 ? call(`/rest/v1/latest_knocks?tract=eq.${encodeURIComponent(tract)}&select=bbl,tract,address,status,followup,knocked_at,client_id,rep`) : Promise.reject(e))),  // before 018
         call(`/rest/v1/team_notes?tract=eq.${encodeURIComponent(tract)}&lat=is.null&select=client_id,tract,bbl,address,lat,lon,body,noted_at,rep`),
         call(`/rest/v1/team_tags?tract=eq.${encodeURIComponent(tract)}&select=client_id,tract,label,tagged_at,rep`).catch((e) => (e.status === 404 ? null : Promise.reject(e))),  // 404 until 005 is run
       ]);
@@ -467,7 +548,7 @@
       return scorecard;
     }
 
-    // "My stuff": my come-backs and interested houses across all tracts.
+    // "My stuff": my call backs and warm leads across all tracts.
     async function myFollowups() {
       if (!me) return [];
       return (await call(`/rest/v1/latest_knocks?rep=eq.${encodeURIComponent(me.name)}&status=in.(come_back,interested)&order=knocked_at.desc&limit=200&select=bbl,tract,address,status,followup,knocked_at,rep`)) || [];
@@ -476,7 +557,10 @@
     return {
       enabled: !!sb,
       signIn, signOut, loadMe, flush,
-      record, undo, setTurf, undoTurf, addNote, deleteNote, addTag, deleteTag, tagsFor, addAppt, deleteAppt, setApptStatus, undoApptStatus, apptHistory,
+      record, undo, addDoor, doorPins, loadDoors, addCut, endCut, loadCuts,
+      cuts: () => cuts || [], cutsReady: () => cuts != null, canCut: () => !!me && canCut,
+      repNames: () => Object.keys(repIds),
+      setTurf, undoTurf, addNote, deleteNote, addTag, deleteTag, tagsFor, addAppt, deleteAppt, setApptStatus, undoApptStatus, apptHistory,
       appts: allAppts, apptsIn: (tract) => allAppts().filter((a) => a.tract === String(tract)),
       myAppts: () => allAppts().filter((a) => !!me && a.rep === me.name),   // the default view: only the appointments I booked
       loadTract, loadTeam, tractProgress, repStats, myFollowups, loadRepResults,

@@ -102,6 +102,13 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 ## Step 4q: three more scorecard numbers
 `supabase/017_scorecard_more_numbers.sql` adds **Appointments canceled** (`appt_cancelled`: set, then canceled before they sat), **Cancel-outs** (`cancel_out`: deals cancelled for reasons outside the setter's and closer's control, separate from `cancelled`) and **Commission paid** (`commission_paid`, dollars) to each scorecard day, and to the admin team view and the Claude link. Old days get blanks; reflections stay private as in 013. Already applied on the live project on Dec 26, 2026, so there is nothing to run there. Safe to run twice. Nothing is deleted.
 
+## Step 4r: door pins and turf cuts
+`supabase/018_door_pins_and_turf_cuts.sql` adds two things.
+- **Door pins.** Reps press and hold on a house and tap Not home, Not interested, Warm lead or Call back. Each tap is a row in `knocks` with the house's spot (`lat`, `lon`). The house key is the spot (`P 40.71234 -73.81234`), so a later tap on the same house replaces what the map shows, and every tap is kept. Door counts, the scoreboard and My fit count them like any knock.
+- **Turf cuts.** A leader draws an area on the map and cuts it for a rep (`turf_cuts`, shown through `team_turf_cuts` with who it's for and who cut it). Leaders are TurfScope admins plus anyone the GNS hub made an owner or manager (`can_cut_turf()`, which reads the hub's `hub_role` if it's there). The whole team sees every cut; others get a heads-up there but can still knock. Removing a cut keeps it as history, stamped with who removed it. Nobody can delete one.
+
+Run it after 017 on the live project only once Gio types "apply to live". Safe to run twice. Nothing is deleted, and no existing row changes.
+
 ## Connected tools on this database
 - **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017).
 - **GNS hub** (repo `Vionyxai/GNS-HUB`): the team schedule. Its own migrations (0001 onward) live in that repo, not here. They add hub-only tables and functions, and hub appointments (`source = 'hub'`) show on TurfScope's map once they have an address. Appointments TurfScope books keep `source = 'turfscope'`. Nobody deletes appointments; a cancel is a status.

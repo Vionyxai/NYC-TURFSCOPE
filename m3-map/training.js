@@ -92,8 +92,27 @@
       steps: [
         { title: 'Search', text: 'Tap the magnifier and type the house number, street and town (you can paste an address from Apple Maps). Adding the ZIP helps.', show: '#searchBtn' },
         { title: 'Exact or close', text: 'When there is one exact match, the map flies to the house (a red dot). When there isn\'t, you get a short list of close matches, each marked Exact match, Different house number, or Street only. Pick the right one; it never jumps to a different house on its own.' },
-        { title: 'Book it right there', text: 'At the house, a small appointment tab opens under the map: pick the time, add a note if you want, and tap Save appointment. The appointment keeps the address you typed. Tract details opens the full card, which also has Set appointment here.', needs: 'signin' },
+        { title: 'Mark it or book it', text: 'At the house, a small tab opens under the map. Mark this door has the four door buttons (Not home, Not interested, Warm lead, Call back). Or book it: pick the time, add a note if you want, and tap Save appointment. The appointment keeps the address you typed. Tract details opens the full card, which also has Set appointment here.', needs: 'signin' },
         { title: 'If search isn\'t answering', text: 'Search asks several address services in turn. If it says the address services aren\'t answering, your phone is fine: try again in a minute, or use the pin button to tap the spot yourself. No signal only shows when your phone is really offline.' },
+      ],
+    },
+    {
+      id: 'doors', title: 'Door pins', minutes: 2,
+      steps: [
+        { title: 'Press and hold a house', text: 'Zoom in and press and hold on a house. A small tab opens with four buttons: Not home, Not interested, Warm lead and Call back. One tap saves it for the whole team, stamped with your name.', needs: 'signin' },
+        { title: 'Call back', text: 'Tap Call back, pick when if you know (After 5pm, Weekend, Owner not home, Wants info first), then tap Save call back.', needs: 'signin' },
+        { title: 'Update a door', text: 'Next time, press the same house again or tap its dot. The tab opens that door and shows what it is now and who tapped it. Your new tap replaces it on the map. Undo in the message, or Undo last tap, takes yours back.', needs: 'signin' },
+        { title: 'From search', text: 'Search an address: the tab at the house has the same four buttons, above the appointment.', show: '#searchBtn', needs: 'signin' },
+        { title: 'The dots', text: 'Gray is Not home, red Not interested, amber Warm lead, blue Call back, green Booked. Dots show when you zoom in close, for the last 30 days, for the whole team, so nobody knocks the same door twice.', needs: 'signin' },
+        { title: 'Your day', text: 'Your name button, My doors today: how many doors you pinned today for each button, and your call backs and warm leads. Tap one to go straight to that door.', show: '#acctBtn', needs: 'signin' },
+      ],
+    },
+    {
+      id: 'cuts', title: 'Turf cut for you', minutes: 1,
+      steps: [
+        { title: 'What it is', text: 'A leader (an admin or a manager) can cut turf for you: a dashed outline in your color, labeled Cut for you by the leader who cut it.', needs: 'signin' },
+        { title: 'Find yours', text: 'Your name button, My turf: turf cut for you is listed first, with who cut it and when. Tap it to go there.', show: '#acctBtn', needs: 'signin' },
+        { title: 'Someone else\'s cut', text: 'Turf cut for a teammate shows their name (Cut for Christian by Gio). You can still knock there, but you get a heads up first. Tap the label for the details.', needs: 'signin' },
       ],
     },
     {
@@ -118,7 +137,7 @@
       id: 'mystuff', title: 'My stuff', minutes: 1,
       steps: [
         { title: 'Open it', text: 'Tap your name at the top right.', show: '#acctBtn', needs: 'signin' },
-        { title: 'What\'s inside', text: 'Appointments (Mine or Team) that need an update and upcoming ones, My results with close rates, Where I book most, My scorecard by turf (from the KPI Scorecard), What works for you, My turf, and Team today (the scoreboard).', needs: 'signin' },
+        { title: 'What\'s inside', text: 'My doors today, Turf cuts (leaders), Appointments (Mine or Team) that need an update and upcoming ones, My results with close rates, Where I book most, My scorecard by turf (from the KPI Scorecard), What works for you, My turf (with turf cut for you), and Team today (the scoreboard).', needs: 'signin' },
       ],
     },
     {
@@ -150,6 +169,7 @@
         { title: 'View as a rep', text: 'Target, Color the map by, My fit, then Whose fit map: pick any rep to see their map and recommend turf that suits them.', show: '#targetBtn', needs: 'signin' },
         { title: 'Admin undo', text: 'Admins (Gio, Matt, Kai and Ash) can undo anyone\'s area change, note, tag or appointment update.', needs: 'signin' },
         { title: 'Team scorecard', text: 'As admin you see every rep\'s KPI Scorecard numbers in TurfScope: one line per rep on each tract card, and Team scorecard by turf under your name button. The scorecard site\'s own Team tab has the weekly view and downloads.', needs: 'signin' },
+        { title: 'Cut turf for a rep', text: 'Admins and managers: your name button, Cut turf for a rep. Tap the corners around the blocks in order, tap Done, pick the rep, add a name if you want, and Save. Tap the label on the map, then Remove cut, to take it off (it stays in the history).', show: '#acctBtn', needs: 'signin' },
         { title: 'Where the team books', text: 'Color the map by Appointments with Team on shows the hot spots. My stuff, Where the team books most ranks tracts by closes.', needs: 'signin' },
       ],
     },

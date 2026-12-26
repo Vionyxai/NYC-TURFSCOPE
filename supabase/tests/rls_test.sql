@@ -629,5 +629,76 @@ do $$ begin
 end $$;
 reset role;
 
+
+-- 018: door pins (knocks with a spot) and turf cuts
+update reps set email = 'chris@x.com' where name = 'Christian';
+select pg_temp.as_user('ash@x.com');
+insert into knocks (client_id, bbl, tract, status, lat, lon) values (gen_random_uuid(), 'P 40.71234 -73.81234', '36081019400', 'no_answer', 40.71234, -73.81234);
+insert into knocks (client_id, bbl, tract, status, followup, lat, lon, knocked_at)
+  values (gen_random_uuid(), 'P 40.71234 -73.81234', '36081019400', 'come_back', 'after_5pm', 40.71234, -73.81234, now() + interval '1 second');
+select pg_temp.fails($q$insert into knocks (client_id, bbl, tract, status, lat) values (gen_random_uuid(), 'P 40.7 -73.8', '36081019400', 'no_answer', 40.7)$q$, 'a spot needs both lat and lon');
+select pg_temp.fails($q$insert into knocks (client_id, bbl, tract, status, lat, lon) values (gen_random_uuid(), 'P 30 -73.8', '36081019400', 'no_answer', 30, -73.8)$q$, 'a spot outside NYC / Long Island');
+do $$ begin
+  assert (select (status, followup, lat, lon, rep) = ('come_back', 'after_5pm', 40.71234::float8, -73.81234::float8, 'Ash')
+          from latest_knocks where bbl = 'P 40.71234 -73.81234'), 'a door pin: newest mark wins, spot and rep come back';
+  assert (select count(*) from latest_knocks where bbl = 'P 40.71234 -73.81234') = 1, 'one row per pinned house';
+end $$;
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, shape) values (gen_random_uuid(), public.my_rep_id(), '[[40.7,-73.8],[40.71,-73.8],[40.71,-73.81]]')$q$, 'a plain rep cuts turf');
+reset role;
+select pg_temp.as_user('gio@x.com');
+do $$ begin assert can_cut_turf(), 'an admin can cut turf'; end $$;
+insert into turf_cuts (client_id, rep_id, name, shape)
+  values ('00000000-0000-0000-0000-00000000c001', (select id from reps where name = 'Christian'), 'Jamaica Hills north',
+          '[[40.712,-73.795],[40.716,-73.795],[40.716,-73.789],[40.712,-73.789]]');
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, shape) values (gen_random_uuid(), (select id from reps where name = 'Christian'), '[[40.7,-73.8],[40.71,-73.8]]')$q$, 'a shape needs 3 corners');
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, shape) values (gen_random_uuid(), (select id from reps where name = 'Christian'), '[[40.7,-73.8],[40.71,-73.8],[50,-73.8]]')$q$, 'a corner outside the area');
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, shape) values (gen_random_uuid(), (select id from reps where name = 'Christian'), '{"a":1}')$q$, 'a shape that isn''t a list');
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, name, shape) values (gen_random_uuid(), (select id from reps where name = 'Christian'), 'call 718 555 1234', '[[40.7,-73.8],[40.71,-73.8],[40.71,-73.81]]')$q$, 'a phone number in a cut name');
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, cut_by, shape) values (gen_random_uuid(), (select id from reps where name = 'Christian'), (select id from reps where name = 'Ash'), '[[40.7,-73.8],[40.71,-73.8],[40.71,-73.81]]')$q$, 'cut in someone else''s name');
+select pg_temp.fails($q$insert into turf_cuts (client_id, rep_id, shape) values (gen_random_uuid(), (select id from reps where name = 'Matt'), '[[40.7,-73.8],[40.71,-73.8],[40.71,-73.81]]')$q$, 'cut for an inactive rep');
+reset role;
+select pg_temp.as_user('chris@x.com');
+do $$ begin
+  assert (select (rep, cut_by, name, ended_at is null) = ('Christian', 'Gio', 'Jamaica Hills north', true) from team_turf_cuts), 'Christian sees the turf cut for him and who cut it';
+  assert not can_cut_turf(), 'a plain rep can''t cut';
+end $$;
+update turf_cuts set ended_at = now();                                   -- not allowed: changes nothing
+update turf_cuts set shape = '[[40.7,-73.8],[40.71,-73.8],[40.71,-73.81]]';
+select pg_temp.fails('delete from turf_cuts', 'delete a cut');
+reset role;
+select pg_temp.as_user('ash@x.com');
+do $$ begin
+  assert (select count(*) from team_turf_cuts where rep = 'Christian' and cut_by = 'Gio' and ended_at is null) = 1, 'the team sees every cut, still in place';
+  assert (select jsonb_array_length(shape) from team_turf_cuts) = 4, 'a plain rep couldn''t change the shape';
+end $$;
+reset role;
+-- A GNS hub manager can cut too (the hub adds reps.hub_role on live; simulated here)
+alter table reps add column hub_role text;
+update reps set hub_role = 'manager' where name = 'Ash';
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert can_cut_turf(), 'a hub manager can cut turf'; end $$;
+insert into turf_cuts (client_id, rep_id, shape) values ('00000000-0000-0000-0000-00000000c002', (select id from reps where name = 'Ash'), '[[40.70,-73.80],[40.705,-73.80],[40.705,-73.79]]');
+update turf_cuts set ended_at = now(), shape = '[[40.6,-73.8],[40.61,-73.8],[40.61,-73.81]]', name = 'moved' where client_id = '00000000-0000-0000-0000-00000000c001';
+do $$ begin
+  assert (select (ended_by, cut_by, name, jsonb_array_length(shape)) = ('Ash', 'Gio', 'Jamaica Hills north', 4) from team_turf_cuts where client_id = '00000000-0000-0000-0000-00000000c001'),
+    'removing a cut stamps who removed it; nothing else changes';
+end $$;
+update turf_cuts set ended_at = null where client_id = '00000000-0000-0000-0000-00000000c001';
+do $$ begin assert (select ended_at is not null from turf_cuts where client_id = '00000000-0000-0000-0000-00000000c001'), 'removed stays removed (history)'; end $$;
+reset role;
+update reps set hub_role = 'closer' where name = 'Ash';
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert not can_cut_turf(), 'a hub closer can''t cut'; end $$;
+reset role;
+alter table reps drop column hub_role;
+-- Logged out and inactive: nothing
+set role anon;
+select pg_temp.fails('select 1 from team_turf_cuts', 'anon reads turf cuts');
+select pg_temp.fails('select 1 from turf_cuts', 'anon reads turf cuts table');
+reset role;
+select pg_temp.as_user('matt@x.com');
+do $$ begin assert (select count(*) from team_turf_cuts) = 0, 'inactive rep sees no cuts'; end $$;
+reset role;
+
 \o
-\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, Sundays stored, old days unchanged; appointments canceled, cancel-outs and commission paid save and show to admins
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, Sundays stored, old days unchanged; appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts

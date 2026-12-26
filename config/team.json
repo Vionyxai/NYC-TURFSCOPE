@@ -1,5 +1,5 @@
 {
-  "_readme": "The field team and tracking options. The reps list is the source for the Supabase reps table (supabase/001_team_tracking.sql seeds the team, later numbered SQL files add or deactivate reps; npm test checks the active list matches). Each rep's color outlines the turf they claim on the map. Fill in each rep's email after you create their login in Supabase (supabase/README.md step 4). Knock statuses, follow-ups and turf statuses must match the SQL check rules (npm test checks that too). Notes are free text up to note_max characters; the database refuses phone numbers and emails in notes. Area tags are short labels on a tract (up to tag_max characters, same no-phone/no-email rule as notes); tag_suggestions are one-tap choices on the tract card, and reps can type their own. appointment_statuses = what happened after an appointment was pinned (supabase/007 must list the same keys; npm test checks); open = still needs an outcome.",
+  "_readme": "The field team and tracking options. The reps list is the source for the Supabase reps table (supabase/001_team_tracking.sql seeds the team, later numbered SQL files add or deactivate reps; npm test checks the active list matches). Each rep's color outlines the turf they claim on the map. Fill in each rep's email after you create their login in Supabase (supabase/README.md step 4). Knock statuses, follow-ups and turf statuses must match the SQL check rules (npm test checks that too). Notes are free text up to note_max characters; the database refuses phone numbers and emails in notes. Area tags are short labels on a tract (up to tag_max characters, same no-phone/no-email rule as notes); tag_suggestions are one-tap choices on the tract card, and reps can type their own. appointment_statuses = what happened after an appointment was pinned (supabase/007 must list the same keys; npm test checks); open = still needs an outcome. door_pins: the four buttons a rep taps on a house (Not home, Not interested, Warm lead, Call back; keys from knock_statuses), how many days of pins show on the map, how close (metres) a press counts as the same house, and the zoom they show from. turf_cut: the most corners a drawn cut can have and the longest cut name (supabase/018 must match; npm test checks).",
   "reps": [
     {
       "name": "Matt",
@@ -30,13 +30,13 @@
   "knock_statuses": [
     {
       "key": "no_answer",
-      "label": "No answer",
+      "label": "Not home",
       "color": "#6b7280",
       "done": false
     },
     {
       "key": "come_back",
-      "label": "Come back",
+      "label": "Call back",
       "color": "#2563eb",
       "done": false
     },
@@ -48,7 +48,7 @@
     },
     {
       "key": "interested",
-      "label": "Interested",
+      "label": "Warm lead",
       "color": "#ca8a04",
       "done": false
     },
@@ -113,6 +113,16 @@
     "Block association active",
     "Skip for now"
   ],
+  "door_pins": {
+    "show_days": 30,
+    "snap_metres": 8,
+    "show_from_zoom": 15,
+    "statuses": ["no_answer", "not_interested", "interested", "come_back"]
+  },
+  "turf_cut": {
+    "max_points": 60,
+    "name_max": 40
+  },
   "appointment_statuses": [
     {
       "key": "scheduled",
