@@ -145,6 +145,11 @@
   #doorSheet .hit-head .chip { min-height: 44px; padding: 6px 14px; }
   #doorSheet .lookrow { margin-top: 8px; }
   .door-grid { margin-top: 8px; }
+  .addr-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 4px; }
+  .addr-row input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); color: var(--fg); min-height: 44px; box-sizing: border-box; -webkit-user-select: text; user-select: text; }
+  .addr-row .chip { min-height: 44px; padding: 6px 14px; font-size: 15px; }
+  #doorSheet .undo-btn { margin-top: 8px; }
+  .item .chip.undo { min-height: 44px; padding: 6px 14px; }
   .cb-box { margin-top: 6px; }
   .cb-box .fchips { margin: 6px 0 8px; }
   .fchips .chip { min-height: 44px; }
@@ -192,6 +197,7 @@
     background: var(--fg); color: var(--bg); border-radius: 12px; padding: 12px 14px; display: none; align-items: center; gap: 10px;
     box-shadow: 0 4px 16px rgba(0,0,0,.3); font-size: 15px; }
   .toast.show { display: flex; }
+  .toast { pointer-events: none; } .toast button { pointer-events: auto; }   /* taps on the message reach the map; Undo still works */
   .toast span { flex: 1; }
   .toast button { border: 0; background: transparent; color: var(--bg); font: inherit; font-weight: 700; padding: 8px; text-decoration: underline; }
   /* Training (m3-map/training.js) */
@@ -1010,7 +1016,7 @@
       <div class="lookrow">${p ? '<button class="btn ghost" id="hitCard">Tract details</button>' : ''}<a class="btn ghost" style="text-align:center;text-decoration:none" href="https://maps.apple.com/?daddr=${hit.lat},${hit.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
     document.getElementById('hitClose').onclick = closeHit;
     const hd = document.getElementById('hitDoor');
-    if (hd) wireDoor(hd, doorAt(hit.lat, hit.lon, { tract: hit.geoid, address: hit.address }), closeHit);
+    if (hd) { const w = doorAt(hit.lat, hit.lon, { tract: hit.geoid, address: hit.address }); wireDoor(hd, w, (row) => openDoor({ ...w, address: row.address || hit.address })); }
     const card = document.getElementById('hitCard');
     if (card) card.onclick = () => { closeHit(); openSheet(p); };
     const si = document.getElementById('hitSignIn');
@@ -1382,15 +1388,19 @@
         <button class="btn cb-save" style="background:${kStat('come_back').color};color:#fff">Save call back</button></div>
       <div class="err door-err"></div>`;
   }
-  function wireDoor(root, where, after) {
+  // addr() gives the address typed or found in the door tab (the search tab passes the searched one).
+  function wireDoor(root, where, after, addr) {
     let follow = null;
     const save = (status, followup) => {
       const cur = where.key ? K.latest(where.key) : null;
       try {
-        const row = K.addDoor({ key: where.key, tract: where.tract, lat: where.lat, lon: where.lon, address: where.address || (cur && cur.address), status, followup });
-        toast(`${kStat(status).label}${followup ? ` · ${followLabel(followup)}` : ''}${row.address ? ` · ${row.address}` : ''}`, async () => { await K.undo(row.bbl); drawDoors(); });
+        const address = ((addr ? addr() : '') || where.address || (cur && cur.address) || '').trim();
+        const bad = address && K.noteProblem ? K.noteProblem(address) : null;
+        if (bad) throw new Error(bad.replace('in notes', 'in the address'));
+        const row = K.addDoor({ key: where.key, tract: where.tract, lat: where.lat, lon: where.lon, address: address || null, status, followup });
+        toast(`${kStat(status).label}${followup ? ` · ${followLabel(followup)}` : ''}${row.address ? ` · ${row.address}` : ''}`, async () => { await K.undo(row.bbl); drawDoors(); if (doorOpen === row.bbl) closeDoor(); });
         drawDoors();
-        if (after) after();
+        if (after) after(row);
       } catch (ex) { const e = root.querySelector('.door-err'); if (e) e.textContent = ex.message; }
     };
     root.querySelectorAll('[data-door]').forEach((b) => (b.onclick = () => {
@@ -1408,25 +1418,79 @@
     const cb = root.querySelector('.cb-save');
     if (cb) cb.onclick = () => save('come_back', follow);
   }
+  // The door tab: its address (found from the spot, or typed; tap Copy to paste it anywhere), the four
+  // buttons, Undo for a wrong tap, and notes on the door. It stays open after a tap so a note or an
+  // Undo is one more tap away.
+  let doorOpen = null;                                         // house key of the door whose tab is showing
+  const foundAddr = new Map();                                 // house key -> address found from its spot
+  async function lookupAddress(lat, lon) {
+    for (const sv of (GEO && GEO.reverse) || []) {
+      if (sv.needs_key && !sv.key) continue;
+      try {
+        const j = await getJson(TS.reverseUrl(sv, lat, lon));
+        if (j && j.error) continue;
+        const r = TS.fromReverse(sv, j, lat, lon);
+        if (r) return r.address;
+      } catch (ex) { if (!navigator.onLine) return null; }
+    }
+    return null;
+  }
+  async function copyText(text, input) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* older Safari: select and copy */ }
+    try { input.focus(); input.select(); input.setSelectionRange(0, 200); return document.execCommand('copy'); } catch (e) { return false; }
+  }
+  function paintDoorNotes(where) {
+    const box = document.getElementById('doorNotes');
+    if (!box) return;
+    box.innerHTML = noteList(K.notesFor({ bbl: where.key }), 'No notes on this door yet.') + noteBox('e.g. "Back Saturday, both owners home" (no names or phone numbers)');
+    wireNotes(box, () => ({ tract: where.tract, bbl: where.key, address: (document.getElementById('doorAddr') || {}).value || where.address || null }), () => paintDoorNotes(where));
+  }
   function openDoor(where) {
     if (!canKnock()) { openAcct(); return; }
     closeHit(); closeAll();
     document.getElementById('sheet').classList.remove('open');
+    doorOpen = where.key;
     const cur = where.key ? K.latest(where.key) : null;
     const me = K.me();
     const f = where.tract ? data.features.find((x) => x.properties.geoid === where.tract) : null;
     const st = cur ? kStat(cur.status) : null;
+    const addr = where.address || (cur && cur.address) || foundAddr.get(where.key) || '';
+    const canUndo = cur && (cur.mine || (me && me.is_admin));
     const body = document.getElementById('doorBody');
     body.innerHTML = `
-      <div class="hit-head"><div class="title">${esc(where.address || (cur ? 'This door' : 'Pin this door'))}</div><button class="chip" id="doorClose">Close</button></div>
+      <div class="hit-head"><div class="title">${cur ? 'This door' : 'Pin this door'}</div><button class="chip" id="doorClose">Close</button></div>
+      <div class="addr-row"><input id="doorAddr" maxlength="100" value="${esc(addr)}" placeholder="${addr ? '' : 'Finding the address…'}" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Address"><button class="chip" id="doorCopy">Copy</button></div>
       <div class="meta">${cur ? `Now <b style="color:${st.color}">${esc(st.label)}</b>${cur.followup ? ` (${esc(followLabel(cur.followup))})` : ''} · ${esc(cur.rep || '')} · ${esc(fmtWhen(cur.knocked_at))}${cur.pending ? ' · waiting to sync' : ''}${cur.failed ? ' · NOT SAVED' : ''}`
         : f ? `${esc(f.properties.county_name)} · tract ${esc(where.tract.slice(5))} · the whole team sees it` : 'Outside the scored tracts'}</div>
       <div id="doorBtns">${doorBlock(where)}</div>
-      <div class="lookrow">${cur && (cur.mine || (me && me.is_admin)) ? '<button class="btn ghost" id="doorUndo">Undo last tap</button>' : ''}<a class="btn ghost" href="https://maps.apple.com/?daddr=${where.lat},${where.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
-    document.getElementById('doorClose').onclick = closeDoor;
-    wireDoor(document.getElementById('doorBtns'), where, closeDoor);
+      ${canUndo ? `<button class="btn ghost undo-btn" id="doorUndo">Undo ${cur.mine ? 'my' : `${esc(cur.rep)}'s`} tap (wrong door or wrong button)</button>` : ''}
+      ${cur ? '<div class="section"><h4>Notes on this door</h4><div id="doorNotes"></div></div>' : (where.tract ? '<div class="meta" style="margin-top:8px">Tap a button first, then you can add notes to this door.</div>' : '')}
+      <div class="lookrow"><a class="btn ghost" href="https://maps.apple.com/?daddr=${where.lat},${where.lon}&dirflg=w" target="_blank" rel="noopener">Walk here</a></div>`;
+    document.getElementById('doorClose').onclick = () => { doorOpen = null; closeDoor(); };
+    const input = document.getElementById('doorAddr');
+    document.getElementById('doorCopy').onclick = async () => {
+      const t = input.value.trim();
+      if (!t) { toast('No address yet. Type it in first.'); return; }
+      toast((await copyText(t, input)) ? 'Address copied' : 'Press and hold the address to copy it');
+    };
+    wireDoor(document.getElementById('doorBtns'), where, (row) => openDoor({ ...where, address: row.address }), () => input.value);
     const u = document.getElementById('doorUndo');
-    if (u) u.onclick = async () => { try { await K.undo(cur.bbl); closeDoor(); drawDoors(); toast('Last tap undone'); } catch (ex) { toast(`Couldn't undo: ${ex.message}`); } };
+    if (u) u.onclick = async () => {
+      try { await K.undo(cur.bbl); doorOpen = null; closeDoor(); drawDoors(); toast(`Tap undone${cur.address ? ` · ${cur.address}` : ''}`); }
+      catch (ex) { toast(`Couldn't undo: ${ex.message}`); }
+    };
+    if (cur) {
+      paintDoorNotes(where);
+      K.loadTract(where.tract).then(() => { if (doorOpen === where.key) { const ta = document.querySelector('#doorNotes textarea.note'); if (!ta || !ta.value) paintDoorNotes(where); } }).catch(() => { /* offline: what we have */ });
+    }
+    if (!addr) {
+      lookupAddress(where.lat, where.lon).then((a) => {
+        if (a) foundAddr.set(where.key, a);
+        if (doorOpen !== where.key || !document.getElementById('doorSheet').classList.contains('open')) return;
+        if (a && !input.value) input.value = a;
+        input.placeholder = 'Type the address';
+      });
+    }
     document.getElementById('doorSheet').classList.add('open');
   }
   // Press and hold. iPhone home-screen apps don't always get a long-press event, so touch is timed here;
@@ -1716,7 +1780,8 @@
         <button class="btn ghost" id="acctTrain" style="margin-top:10px">Training: how to use TurfScope</button>
         <div class="warn" style="margin-top:10px">${n ? `<b>${n} change${n === 1 ? '' : 's'} waiting to sync.</b> They're saved on this phone and go up as soon as you have signal.` : 'Everything synced.'}</div>
         ${n ? '<button class="btn" id="acctSync">Sync now</button>' : ''}
-        <div class="section"><h4>My doors today</h4><div id="myDoorCounts" class="meta"></div><div id="myDoors" class="mine-list"></div></div>
+        <div class="section"><h4>My doors today</h4><div id="myDoorCounts" class="meta"></div><div id="myTaps" class="mine-list"></div></div>
+        <div class="section" id="myLeadsBox"><h4>My call backs and warm leads</h4><div id="myDoors" class="mine-list"></div></div>
         ${K.canCut && K.canCut() ? '<div class="section"><h4>Turf cuts</h4><button class="btn" id="cutStart">Cut turf for a rep</button><div id="allCuts" class="mine-list"></div></div>' : ''}
         <div class="section"><h4>Appointments</h4><div class="seg apptview" style="margin-top:4px"><button data-av="mine" class="${apptView === 'mine' ? 'on' : ''}">Mine</button><button data-av="team" class="${apptView === 'team' ? 'on' : ''}">Team</button></div></div>
         <div class="section" id="apptDueBox" style="display:none"><h4>${apptView === 'team' ? 'Team appointments' : 'My appointments'} that need an update</h4><div id="apptDue" class="mine-list"></div></div>
@@ -1755,9 +1820,18 @@
       document.getElementById('myDoorCounts').innerHTML = today.length
         ? `${today.length} door${today.length === 1 ? '' : 's'} · ` + (DOOR.statuses || []).map((st) => `<b style="color:${kStat(st).color}">${esc(kStat(st).label)}</b> ${today.filter((k) => k.status === st).length}`).join(' · ')
         : 'No doors pinned today. Press and hold a house on the map.';
+      // Today's taps, newest first, each with Undo (only the latest tap on a door can be undone).
+      const tapRow = (k) => `<div class="item" data-door-go="${esc(k.bbl)}"><div class="a"><b style="color:${kStat(k.status).color}">${esc(kStat(k.status).label)}</b> · ${esc(k.address || `tract ${k.tract.slice(5)}`)}<small>${esc(fmtWhen(k.knocked_at))}${k.pending ? ' · waiting to sync' : ''}</small></div><button class="chip undo" data-undo-door="${esc(k.bbl)}">Undo</button></div>`;
+      document.getElementById('myTaps').innerHTML = today.sort((a, b) => (a.knocked_at < b.knocked_at ? 1 : -1)).slice(0, 25).map(tapRow).join('');
+      document.querySelectorAll('#myTaps [data-undo-door]').forEach((b) => (b.onclick = async (e) => {
+        e.stopPropagation();
+        const k = K.latest(b.dataset.undoDoor);
+        try { await K.undo(b.dataset.undoDoor); drawDoors(); toast(`Tap undone${k && k.address ? ` · ${k.address}` : ''}`); openAcct(); } catch (ex) { toast(`Couldn't undo: ${ex.message}`); }
+      }));
       const leads = myDoorPins.filter((k) => k.status === 'come_back' || k.status === 'interested').sort((a, b) => (a.knocked_at < b.knocked_at ? 1 : -1)).slice(0, 40);
       document.getElementById('myDoors').innerHTML = leads.map((k) => `<div class="item" data-door-go="${esc(k.bbl)}"><div class="a"><b style="color:${kStat(k.status).color}">${esc(kStat(k.status).label)}</b>${k.followup ? ` (${esc(followLabel(k.followup))})` : ''} · ${esc(k.address || `tract ${k.tract.slice(5)}`)}<small>${esc(fmtWhen(k.knocked_at))}</small></div></div>`).join('');
-      document.querySelectorAll('#myDoors [data-door-go]').forEach((x) => (x.onclick = () => {
+      document.getElementById('myLeadsBox').style.display = leads.length ? '' : 'none';
+      document.querySelectorAll('#myDoors [data-door-go], #myTaps [data-door-go]').forEach((x) => (x.onclick = () => {
         const k = K.latest(x.dataset.doorGo); if (!k) return;
         closeAll(); map.setView([k.lat, k.lon], Math.max(map.getZoom(), 18)); openDoor(doorAt(k.lat, k.lon));
       }));

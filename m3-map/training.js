@@ -100,11 +100,14 @@
       id: 'doors', title: 'Door pins', minutes: 2,
       steps: [
         { title: 'Press and hold a house', text: 'Zoom in and press and hold on a house. A small tab opens with four buttons: Not home, Not interested, Warm lead and Call back. One tap saves it for the whole team, stamped with your name.', needs: 'signin' },
+        { title: 'The address', text: 'The top of the tab shows the house\'s address, found from the spot. Tap Copy to paste it into a text, a note or the scorecard. If it is wrong or missing, type it in; it saves with your next tap.', needs: 'signin' },
         { title: 'Call back', text: 'Tap Call back, pick when if you know (After 5pm, Weekend, Owner not home, Wants info first), then tap Save call back.', needs: 'signin' },
-        { title: 'Update a door', text: 'Next time, press the same house again or tap its dot. The tab opens that door and shows what it is now and who tapped it. Your new tap replaces it on the map. Undo in the message, or Undo last tap, takes yours back.', needs: 'signin' },
+        { title: 'Update a door', text: 'Next time, press the same house again or tap its dot. The tab opens that door and shows what it is now and who tapped it. Your new tap replaces it on the map.', needs: 'signin' },
+        { title: 'Wrong door or wrong button', text: 'Tap Undo in the message right away, or open the door and tap Undo my tap (wrong door or wrong button). If you were the only one to tap it, the pin comes off the map. My doors today also lists today\'s taps with Undo. You can undo only your own taps (admins: anyone\'s).', needs: 'signin' },
+        { title: 'Notes on a door', text: 'After a tap the tab stays open. Under Notes on this door, write what the team should know (Back Saturday, both owners home) and tap Save note. Everyone sees it on that door. No homeowner names, phone numbers or emails; the app refuses them.', needs: 'signin' },
         { title: 'From search', text: 'Search an address: the tab at the house has the same four buttons, above the appointment.', show: '#searchBtn', needs: 'signin' },
         { title: 'The dots', text: 'Gray is Not home, red Not interested, amber Warm lead, blue Call back, green Booked. Dots show when you zoom in close, for the last 30 days, for the whole team, so nobody knocks the same door twice.', needs: 'signin' },
-        { title: 'Your day', text: 'Your name button, My doors today: how many doors you pinned today for each button, and your call backs and warm leads. Tap one to go straight to that door.', show: '#acctBtn', needs: 'signin' },
+        { title: 'Your day', text: 'Your name button, My doors today: how many doors you pinned today for each button, today\'s taps with Undo, and your call backs and warm leads. Tap one to go straight to that door.', show: '#acctBtn', needs: 'signin' },
       ],
     },
     {

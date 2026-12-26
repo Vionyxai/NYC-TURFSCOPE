@@ -108,5 +108,36 @@
     return null;
   }
 
-  root.TurfSearch = { cleanAddress, searchVariants, houseNumber, typedParts, fromGeoSearch, classify, rankCandidates, pickOne };
+  // ---------- Reverse lookup: the address of a spot (door pins) ----------
+  // sources.json → geocoder.reverse, tried in order. Only a house number counts, and only within
+  // max_metres of the spot; otherwise the rep types the address.
+  const metresBetween = (lat1, lon1, lat2, lon2) => {
+    const r = Math.PI / 180, x = (lon2 - lon1) * r * Math.cos(((lat1 + lat2) / 2) * r), y = (lat2 - lat1) * r;
+    return Math.sqrt(x * x + y * y) * 6371000;
+  };
+  function reverseUrl(sv, lat, lon) {
+    if (sv.type === 'geosearch') return `${sv.url}?${new URLSearchParams({ 'point.lat': String(lat), 'point.lon': String(lon), size: '1', layers: 'address' })}`;
+    const params = new URLSearchParams({ location: JSON.stringify({ x: lon, y: lat, spatialReference: { wkid: 4326 } }), outSR: '4326', f: 'json', forStorage: 'false' });
+    if (sv.key) params.set('token', sv.key);
+    return `${sv.url}?${params}`;
+  }
+  // { address, metres } or null.
+  function fromReverse(sv, json, lat, lon) {
+    const max = sv.max_metres || 40;
+    let address = null, at = null;
+    if (sv.type === 'geosearch') {
+      const c = fromGeoSearch(json)[0];
+      if (c) { address = c.address; at = c.location; }
+    } else if (json && json.address && json.location) {
+      const a = json.address;
+      if (a.Addr_type && NOT_A_HOUSE.has(a.Addr_type)) return null;
+      address = (a.Match_addr || a.LongLabel || a.Address || '').replace(/, USA$/, '').replace(/, (\d{5})$/, ' $1');
+      at = json.location;
+    }
+    if (!address || !at || !houseNumber(address)) return null;
+    const m = metresBetween(lat, lon, at.y, at.x);
+    return m <= max ? { address: address.slice(0, 100), metres: Math.round(m) } : null;
+  }
+
+  root.TurfSearch = { cleanAddress, searchVariants, houseNumber, typedParts, fromGeoSearch, classify, rankCandidates, pickOne, reverseUrl, fromReverse };
 })(typeof window !== 'undefined' ? window : globalThis);

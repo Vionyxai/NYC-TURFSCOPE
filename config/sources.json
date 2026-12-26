@@ -138,7 +138,7 @@
     "credit": "CFPB / FFIEC, Home Mortgage Disclosure Act data (public domain)"
   },
   "geocoder": {
-    "note": "Address search in the map app. The phone asks each service in order and stops at the first exact house match; anything less (a different house number, or only the street) is shown as a list of close matches, never jumped to. Checked 2026-12-13: the old NYS composite locator was down for every request; NYS published NYS_Geocoder (all 9 state locators combined) in April 2026, which is tried first (untested from our side when added). Esri World is accurate for NYC and Long Island and allows the app's origin, but it waits for a free ArcGIS Location Platform key in `key` (public in a browser app, like the Supabase publishable key); a service with needs_key and an empty key is skipped. NYC GeoSearch (NYC Planning, free, no key) covers the five boroughs only and puts several houses on one shared point, so its answers count as exact only with a matching ZIP or town. search_extent keeps matches near the turf (lon/lat box; it must carry spatialReference 4326). min_score / min_confidence drop weak guesses. timeout_seconds: how long to wait for each service.",
+    "note": "Address search in the map app. The phone asks each service in order and stops at the first exact house match; anything less (a different house number, or only the street) is shown as a list of close matches, never jumped to. Checked 2026-12-13: the old NYS composite locator was down for every request; NYS published NYS_Geocoder (all 9 state locators combined) in April 2026, which is tried first (untested from our side when added). Esri World is accurate for NYC and Long Island and allows the app's origin, but it waits for a free ArcGIS Location Platform key in `key` (public in a browser app, like the Supabase publishable key); a service with needs_key and an empty key is skipped. NYC GeoSearch (NYC Planning, free, no key) covers the five boroughs only and puts several houses on one shared point, so its answers count as exact only with a matching ZIP or town. search_extent keeps matches near the turf (lon/lat box; it must carry spatialReference 4326). min_score / min_confidence drop weak guesses. timeout_seconds: how long to wait for each service. reverse: services that turn a door pin's spot into its street address (press and hold has only a spot), tried in order; an answer counts only with a house number and within max_metres of the spot, otherwise the rep types the address. Added 2026-12-26, untested from our side (the build machine can't reach these hosts): check on a phone.",
     "services": [
       {
         "name": "NYS Geocoder",
@@ -182,7 +182,29 @@
         "wkid": 4326
       }
     },
-    "timeout_seconds": 8
+    "timeout_seconds": 8,
+    "reverse": [
+      {
+        "name": "NYS Geocoder",
+        "type": "arcgis",
+        "url": "https://nysgeohub.ny.gov/arcgis/rest/services/Geocoder/NYS_Geocoder/GeocodeServer/reverseGeocode",
+        "max_metres": 40
+      },
+      {
+        "name": "Esri World",
+        "type": "arcgis",
+        "url": "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode",
+        "max_metres": 40,
+        "needs_key": true,
+        "key": ""
+      },
+      {
+        "name": "NYC GeoSearch",
+        "type": "geosearch",
+        "url": "https://geosearch.planninglabs.nyc/v2/reverse",
+        "max_metres": 40
+      }
+    ]
   },
   "street_view": {
     "note": "See a house or block before knocking: links that open Google Maps (the app on iPhone, if installed) at a spot. Free, no API key. {lat} and {lon} are filled in by the map. street_url opens Street View (if Google has imagery nearby, it snaps to the closest photo); aerial_url opens the satellite view to see the block layout.",

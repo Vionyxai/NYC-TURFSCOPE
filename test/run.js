@@ -327,7 +327,7 @@ t('training: every part of the app has a lesson, and every "Show me" points at a
   assert.ok(ids.includes('scorecard'), 'there is a lesson for the KPI scorecard');
   assert.ok(!ids.includes('walk') && !ids.includes('knock'), 'walk lists were taken out of the app (2026-12): no lesson for them');
   const text = lessons.flatMap((l) => l.steps.map((st) => st.text)).join(' ');
-  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'Not home', 'Not interested', 'Warm lead', 'Call back', 'Cut turf', 'Remove cut', 'View as'.split(' ')[0]])
+  for (const label of ['Financing-ready', 'Street View', 'Oil focus', 'Team appts', 'Credit fail', "Sat didn't sign", 'Set appointment here', 'Different house number', 'Not home', 'Not interested', 'Warm lead', 'Call back', 'Cut turf', 'Remove cut', 'Copy', 'Undo my tap', 'Notes on this door', 'View as'.split(' ')[0]])
     assert.ok(text.includes(label), `training mentions ${label}`);
   const s0 = summary([]);
   assert.deepEqual([s0.done, s0.total, s0.next], [0, lessons.length, 'start']);
@@ -781,6 +781,27 @@ t('turf cuts: point in shape, shape rules, house keys, snapping to a pinned door
   assert.equal(TC.cutsAt(cuts, 40.714, -73.792).map((x) => x.rep).join(), 'Christian', 'removed cuts don\'t count');
   assert.equal(JSON.stringify(TC.cleanShape([[40.71234567, -73.79876543]])), '[[40.712346,-73.798765]]');
 });
+t('door pins: the address of a spot (reverse lookup) only counts with a house number close by', () => {
+  const c = {};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'm3-map', 'search.js'), 'utf8'), { window: c, URLSearchParams });
+  const { reverseUrl, fromReverse } = c.TurfSearch;
+  const arc = { type: 'arcgis', url: 'https://x/GeocodeServer/reverseGeocode', max_metres: 40 };
+  const gs = { type: 'geosearch', url: 'https://g/v2/reverse', max_metres: 40 };
+  const u = new URL(reverseUrl(arc, 40.687, -73.8038));
+  assert.deepEqual(JSON.parse(u.searchParams.get('location')), { x: -73.8038, y: 40.687, spatialReference: { wkid: 4326 } });
+  assert.equal(u.searchParams.get('f'), 'json');
+  assert.equal(new URL(reverseUrl({ ...arc, key: 'k' }, 40.687, -73.8038)).searchParams.get('token'), 'k');
+  assert.equal(new URL(reverseUrl(gs, 40.687, -73.8038)).searchParams.get('point.lat'), '40.687');
+  const near = { address: { Match_addr: '138-04 109th Ave, Jamaica, NY, 11435', Addr_type: 'PointAddress' }, location: { x: -73.80385, y: 40.68702 } };
+  assert.equal(fromReverse(arc, near, 40.687, -73.8038).address, '138-04 109th Ave, Jamaica, NY 11435');
+  assert.equal(fromReverse(arc, { ...near, location: { x: -73.8038, y: 40.6880 } }, 40.687, -73.8038), null, '110 m away: type it instead');
+  assert.equal(fromReverse(arc, { address: { Match_addr: '109th Ave, Jamaica, NY', Addr_type: 'StreetName' }, location: near.location }, 40.687, -73.8038), null, 'a street is not a house');
+  assert.equal(fromReverse(arc, { error: { message: 'x' } }, 40.687, -73.8038), null);
+  const g = { features: [{ geometry: { coordinates: [-73.80383, 40.68701] }, properties: { name: '138-04 109 AVENUE', borough: 'Queens', postalcode: '11435', confidence: 0.9 } }] };
+  assert.equal(fromReverse(gs, g, 40.687, -73.8038).address, '138-04 109 AVENUE, Queens, NY 11435');
+  const sources = readCfg('sources.json');
+  assert.ok(sources.geocoder.reverse.length >= 2 && sources.geocoder.reverse.every((x) => x.url && x.max_metres > 0 && ['arcgis', 'geosearch'].includes(x.type)));
+});
 t('door pins and turf cuts: config matches 018', () => {
   const team = readCfg('team.json');
   const sql = fs.readFileSync(path.join(ROOT, 'supabase', '018_door_pins_and_turf_cuts.sql'), 'utf8');
@@ -1185,6 +1206,28 @@ await at('door pins: press a house, tap a button; a later tap updates the same d
   // A spot outside NYC / Long Island is refused by the database
   gio.addDoor({ tract: TR, lat: 39.5, lon: -73.79, status: 'no_answer' }); await gio.flush();
   assert.equal(sb.knocks.length, 1);
+});
+await at('door notes: a note on a pinned door, seen by the team on that door; undo of a wrong tap', async () => {
+  const sb = makeTeam();
+  const gio = app(sb, memoryStorage()); await gio.signIn('gio@x.com', 'pw-gio');
+  const matt = app(sb, memoryStorage()); await matt.signIn('matt@x.com', 'pw-matt');
+  const d = gio.addDoor({ tract: TR, lat: 40.6870, lon: -73.8038, address: '138-04 109 Ave, Jamaica, NY 11435', status: 'come_back' });
+  gio.addNote({ tract: TR, bbl: d.bbl, address: d.address, body: 'Back Saturday, both owners home' });
+  assert.throws(() => gio.addNote({ tract: TR, bbl: d.bbl, body: 'call 718 555 1234' }), /phone/);
+  await gio.flush();
+  await matt.loadTract(TR);
+  assert.equal(matt.notesFor({ bbl: d.bbl }).map((n) => `${n.body} (${n.rep})`).join(), 'Back Saturday, both owners home (Gio)');
+  assert.equal(matt.notesFor({ tract: TR }).length, 0, 'a door note is not an area note');
+  assert.equal(matt.latest(d.bbl).address, '138-04 109 Ave, Jamaica, NY 11435', 'the address travels with the door');
+  // Matt taps the wrong door by mistake, then undoes it: Gio's tap is back
+  matt.addDoor({ key: d.bbl, tract: TR, lat: 40.6870, lon: -73.8038, status: 'not_interested' }); await matt.flush();
+  await matt.undo(d.bbl); await matt.loadDoors();
+  assert.equal(matt.latest(d.bbl).status, 'come_back');
+  // Gio's only tap on a new door, undone: the pin is gone
+  const w = gio.addDoor({ tract: TR, lat: 40.6880, lon: -73.8038, status: 'no_answer' }); await gio.flush();
+  await gio.undo(w.bbl); await gio.loadDoors();
+  assert.equal(gio.latest(w.bbl), null);
+  assert.equal(sb.knocks.filter((k) => k.bbl === w.bbl).length, 0);
 });
 await at('door pins: before 018 is run the map just has none (nothing breaks)', async () => {
   const sb = makeTeam(); sb.state.no018 = true;
