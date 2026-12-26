@@ -411,5 +411,208 @@ end $$;
 select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-10', 5)$q$, 'inactive rep saves a day');
 reset role;
 
+
+-- 016: the door clicker. Taps must be from the last 7 days, so the test days are picked from today:
+-- d1 and d2 = the two latest work days before today, sun = the Sunday in the last week.
+select set_config('test.d1', (select x::date::text from generate_series((now() at time zone 'America/New_York')::date - 5, (now() at time zone 'America/New_York')::date - 1, interval '1 day') x
+                              where extract(isodow from x) between 1 and 6 order by x desc limit 1), false);
+select set_config('test.d2', (select x::date::text from generate_series((now() at time zone 'America/New_York')::date - 5, (now() at time zone 'America/New_York')::date - 1, interval '1 day') x
+                              where extract(isodow from x) between 1 and 6 order by x desc offset 1 limit 1), false);
+select set_config('test.sun', (select x::date::text from generate_series((now() at time zone 'America/New_York')::date - 6, (now() at time zone 'America/New_York')::date, interval '1 day') x
+                               where extract(isodow from x) = 7), false);
+create function pg_temp.tap(n int, button text, connected boolean, dkey text, undone boolean default false, hhmm text default '12:00') returns jsonb language sql as $$
+  select jsonb_build_object('id', ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, 'button', button, 'connected', connected,
+                            'tapped_at', ((current_setting(dkey)::date + hhmm::time) at time zone 'America/New_York'), 'undone', undone) $$;
+create function pg_temp.day_nums(dkey text) returns int[] language sql as $$
+  select array[coalesce(knocked,0), coalesce(answered,0), coalesce(connections,0), coalesce(pitches,0), coalesce(warm,0), coalesce(callbacks,0),
+               coalesce(appts_set,0), coalesce(warm_set,0), coalesce(cb_set,0), coalesce(pitches_connected,0)]
+  from (select 1) one left join scorecard_days d on d.day = current_setting(dkey)::date and d.rep_id = public.my_rep_id() $$;
+create function pg_temp.all_ok(r jsonb) returns boolean language sql as $$
+  select jsonb_typeof(r) = 'array' and not exists (select 1 from jsonb_array_elements(r) e where e ->> 'ok' <> 'true') $$;
+create temp table clicker_rows (n int, button text, connected boolean, deltas int[]);
+--                                    knocked answered connections pitches warm callbacks appts_set warm_set cb_set pitches_connected
+insert into clicker_rows values
+  (1,  'no_answer',       null,  '{1,0,0,0,0,0,0,0,0,0}'),
+  (2,  'answered',        null,  '{1,1,0,0,0,0,0,0,0,0}'),
+  (3,  'connected',       null,  '{1,1,1,0,0,0,0,0,0,0}'),
+  (4,  'pitched',         true,  '{1,1,1,1,0,0,0,0,0,1}'),
+  (5,  'pitched',         false, '{1,1,0,1,0,0,0,0,0,0}'),
+  (6,  'pitched',         null,  '{1,1,0,1,0,0,0,0,0,0}'),
+  (7,  'warm',            true,  '{1,1,1,0,1,0,0,0,0,0}'),
+  (8,  'warm',            null,  '{1,1,0,0,1,0,0,0,0,0}'),
+  (9,  'callback',        true,  '{1,1,1,1,0,1,0,0,0,1}'),
+  (10, 'callback',        false, '{1,1,0,1,0,1,0,0,0,0}'),
+  (11, 'set',             true,  '{1,1,1,1,0,0,1,0,0,1}'),
+  (12, 'set',             null,  '{1,1,0,1,0,0,1,0,0,0}'),
+  (13, 'warm_to_set',     null,  '{0,0,0,0,0,0,1,1,0,0}'),
+  (14, 'callback_to_set', null,  '{0,0,0,0,0,0,1,0,1,0}');
+grant select on clicker_rows to authenticated;
+
+-- Every row of the counting table, one tap at a time
+select pg_temp.as_user('ash@x.com');
+do $$
+declare r record; before int[]; after int[]; res jsonb;
+begin
+  for r in select * from clicker_rows order by n loop
+    before := pg_temp.day_nums('test.d1');
+    res := log_taps(jsonb_build_array(pg_temp.tap(r.n, r.button, r.connected, 'test.d1')));
+    assert pg_temp.all_ok(res), format('tap %s %s saved: %s', r.button, r.connected, res);
+    after := pg_temp.day_nums('test.d1');
+    assert (select array_agg(a - b order by i) from unnest(after, before) with ordinality as x(a, b, i)) = r.deltas,
+      format('counting table: %s (connected %s) adds %s, got %s -> %s', r.button, r.connected, r.deltas, before, after);
+  end loop;
+  assert pg_temp.day_nums('test.d1') = '{12,11,5,7,2,2,4,1,1,3}', 'the whole day adds up';
+  assert (select hand_edited = '{}' from scorecard_days where day = current_setting('test.d1')::date), 'the add-up marks nothing as hand edited';
+  assert (select count(*) from scorecard_taps) = 14, 'Ash reads their own taps';
+  assert (select day from scorecard_taps limit 1) = current_setting('test.d1')::date, 'the database works out the New York day';
+end $$;
+-- Resending changes nothing (the whole batch again, even with a different button on one)
+do $$
+declare res jsonb;
+begin
+  res := log_taps((select jsonb_agg(pg_temp.tap(n, button, connected, 'test.d1') order by n) from clicker_rows));
+  assert pg_temp.all_ok(res) and jsonb_array_length(res) = 14, 'resent batch accepted';
+  res := log_taps(jsonb_build_array(pg_temp.tap(1, 'set', null, 'test.d2')));
+  assert pg_temp.all_ok(res), 'resend with another button accepted';
+  assert pg_temp.day_nums('test.d1') = '{12,11,5,7,2,2,4,1,1,3}', 'resending changes nothing';
+  assert (select count(*) from scorecard_taps) = 14, 'no tap stored twice';
+  assert (select (button, day) = ('no_answer', current_setting('test.d1')::date) from scorecard_taps where id = '00000000-0000-0000-0000-000000000001'), 'button and time never change';
+  assert not exists (select 1 from scorecard_days where day = current_setting('test.d2')::date), 'a resent tap never moves to another day';
+end $$;
+-- Undo lowers the count, never comes back; a later answer fills in the connection
+do $$
+declare res jsonb;
+begin
+  res := log_taps(jsonb_build_array(pg_temp.tap(4, 'pitched', true, 'test.d1', true)));
+  assert pg_temp.all_ok(res), 'undo accepted';
+  assert pg_temp.day_nums('test.d1') = '{11,10,4,6,2,2,4,1,1,2}', 'undo lowers the count';
+  res := log_taps(jsonb_build_array(pg_temp.tap(4, 'pitched', true, 'test.d1', false)));
+  assert pg_temp.day_nums('test.d1') = '{11,10,4,6,2,2,4,1,1,2}', 'undone never goes back to false';
+  res := log_taps(jsonb_build_array(pg_temp.tap(6, 'pitched', true, 'test.d1')));
+  assert pg_temp.day_nums('test.d1') = '{11,10,5,6,2,2,4,1,1,3}', 'sending the connection answer later fills it in';
+  res := log_taps(jsonb_build_array(pg_temp.tap(6, 'pitched', null, 'test.d1')));
+  assert pg_temp.day_nums('test.d1') = '{11,10,5,6,2,2,4,1,1,3}', 'a blank answer never erases one already sent';
+end $$;
+-- Hand edits win: a typed number survives later taps; clearing it brings back the tap count.
+-- The other numbers on the row (sat, closed, cancelled, installed, commission, turf, reflections) are never touched.
+insert into scorecard_days (day, knocked) values (current_setting('test.d1')::date, 99)
+  on conflict (rep_id, day) do update set knocked = excluded.knocked;
+insert into scorecard_days (day, sat, closed, cancelled, installed, commission, tract, zip, win)
+  values (current_setting('test.d1')::date, 2, 1, 0, 1, 150, '36081019400', '11373', 'Two sits')
+  on conflict (rep_id, day) do update set sat = excluded.sat, closed = excluded.closed, cancelled = excluded.cancelled, installed = excluded.installed,
+    commission = excluded.commission, tract = excluded.tract, zip = excluded.zip, win = excluded.win;
+update scorecard_days set hand_edited = '{}', pitches_connected = 40 where day = current_setting('test.d1')::date;   -- the app can't set these
+do $$
+declare res jsonb;
+begin
+  assert (select hand_edited = '{knocked}' and pitches_connected = 3 from scorecard_days where day = current_setting('test.d1')::date),
+    'a typed number is listed; the app can''t change hand_edited or pitches_connected';
+  res := log_taps(jsonb_build_array(pg_temp.tap(15, 'answered', null, 'test.d1')));
+  assert pg_temp.all_ok(res), 'tap after a hand edit saved';
+  assert pg_temp.day_nums('test.d1') = '{99,11,5,6,2,2,4,1,1,3}', 'the typed number survives later taps; the rest keep counting';
+  assert (select (sat, closed, cancelled, installed, commission, tract, zip, win) = (2, 1, 0, 1, 150.00, '36081019400', '11373', 'Two sits')
+          from scorecard_days where day = current_setting('test.d1')::date), 'sat, closed, cancelled, installed, commission, turf and reflections untouched';
+end $$;
+insert into scorecard_days (day, knocked) values (current_setting('test.d1')::date, null)
+  on conflict (rep_id, day) do update set knocked = excluded.knocked;
+do $$ begin
+  assert (select hand_edited = '{}' from scorecard_days where day = current_setting('test.d1')::date), 'clearing it takes it off the list';
+  assert pg_temp.day_nums('test.d1') = '{12,11,5,6,2,2,4,1,1,3}', 'clearing it brings back the tap count';
+end $$;
+-- One bad tap doesn't block the rest; never-going-to-work errors start with "reject:"
+do $$
+declare res jsonb;
+begin
+  res := log_taps(jsonb_build_array(
+    pg_temp.tap(16, 'no_answer', null, 'test.d1'),
+    jsonb_build_object('id', '00000000-0000-0000-0000-000000000017', 'button', 'no_answer', 'tapped_at', now() + interval '1 hour'),
+    jsonb_build_object('id', '00000000-0000-0000-0000-000000000018', 'button', 'no_answer', 'tapped_at', now() - interval '8 days'),
+    jsonb_build_object('id', '00000000-0000-0000-0000-000000000019', 'button', 'maybe', 'tapped_at', now()),
+    jsonb_build_object('id', 'not-a-uuid', 'button', 'no_answer', 'tapped_at', now()),
+    jsonb_build_object('id', '00000000-0000-0000-0000-000000000020', 'button', 'no_answer', 'tapped_at', 'yesterday-ish'),
+    jsonb_build_object('id', '00000000-0000-0000-0000-000000000021', 'button', 'pitched', 'connected', 'yes', 'tapped_at', now()),
+    pg_temp.tap(22, 'no_answer', null, 'test.d1')));
+  assert jsonb_array_length(res) = 8, 'one result per tap';
+  assert (select array_agg(e ->> 'ok' order by i) from jsonb_array_elements(res) with ordinality x(e, i)) = '{true,false,false,false,false,false,false,true}', 'good taps saved around bad ones';
+  assert (select bool_and(e ->> 'error' like 'reject:%') from jsonb_array_elements(res) e where e ->> 'ok' = 'false'), 'bad taps are marked reject:';
+  assert res -> 1 ->> 'error' = 'reject: time is in the future' and res -> 2 ->> 'error' = 'reject: older than 7 days'
+     and res -> 3 ->> 'error' = 'reject: unknown button' and res -> 4 ->> 'error' = 'reject: bad id', 'clear reasons';
+  assert res -> 0 = jsonb_build_object('id', '00000000-0000-0000-0000-000000000016', 'ok', true, 'error', null), 'result shape {id, ok, error}';
+  assert pg_temp.day_nums('test.d1') = '{14,11,5,6,2,2,4,1,1,3}', 'only the good taps counted';
+end $$;
+-- Sunday: the tap is stored, the batch doesn't fail, no Sunday row
+do $$
+declare res jsonb;
+begin
+  res := log_taps(jsonb_build_array(pg_temp.tap(23, 'set', true, 'test.sun', false, '00:05'), pg_temp.tap(24, 'no_answer', null, 'test.d1')));
+  assert pg_temp.all_ok(res), 'Sunday tap accepted with the rest of the batch';
+  assert (select day from scorecard_taps where id = '00000000-0000-0000-0000-000000000023') = current_setting('test.sun')::date, 'Sunday tap stored';
+  assert not exists (select 1 from scorecard_days where day = current_setting('test.sun')::date), 'no Sunday scorecard row';
+  assert pg_temp.day_nums('test.d1') = '{15,11,5,6,2,2,4,1,1,3}', 'the rest of the batch added up';
+end $$;
+select pg_temp.fails($q$insert into scorecard_taps (id, rep_id, button, tapped_at) values (gen_random_uuid(), public.my_rep_id(), 'set', now())$q$, 'write a tap directly');
+select pg_temp.fails($q$update scorecard_taps set undone = false$q$, 'change a tap directly');
+select pg_temp.fails($q$delete from scorecard_taps$q$, 'delete a tap');
+select pg_temp.fails($q$select log_taps('{"id": 1}')$q$, 'not a list of taps');
+reset role;
+-- Another rep can't read or change Ash's taps
+select pg_temp.as_user('gio@x.com');
+do $$
+declare res jsonb;
+begin
+  assert (select count(*) from scorecard_taps) = 0, 'Gio can''t read Ash''s taps, admin or not';
+  res := log_taps(jsonb_build_array(pg_temp.tap(5, 'pitched', true, 'test.d1', true)));
+  assert res -> 0 ->> 'ok' = 'false' and res -> 0 ->> 'error' = 'reject: not your tap', 'Gio can''t undo or answer Ash''s tap';
+  assert pg_temp.day_nums('test.d1') = '{0,0,0,0,0,0,0,0,0,0}', 'nothing landed on Gio''s day';
+end $$;
+reset role;
+do $$ begin
+  assert (select (undone, connected) = (false, false) from scorecard_taps where id = '00000000-0000-0000-0000-000000000005'), 'Ash''s tap unchanged';
+  assert (select count(*) from scorecard_taps) = 19, 'every good tap stored once, nothing else';
+end $$;
+-- Inactive (Matt left above), a stranger and logged out: an error and nothing saved
+select pg_temp.as_user('matt@x.com');
+select pg_temp.fails($q$select log_taps(jsonb_build_array(pg_temp.tap(90, 'no_answer', null, 'test.d1')))$q$, 'inactive rep logs a tap');
+do $$ begin assert (select count(*) from scorecard_taps) = 0, 'inactive rep reads no taps'; end $$;
+reset role;
+select pg_temp.as_user('stranger@x.com');
+select pg_temp.fails($q$select log_taps(jsonb_build_array(pg_temp.tap(91, 'no_answer', null, 'test.d1')))$q$, 'stranger logs a tap');
+reset role;
+set role anon;
+select pg_temp.fails($q$select log_taps('[]')$q$, 'logged out logs a tap');
+select pg_temp.fails('select 1 from scorecard_taps', 'anon reads taps');
+reset role;
+do $$ begin assert (select count(*) from scorecard_taps) = 19, 'nothing saved for them'; end $$;
+-- Old days never change. A day saved before 016 (no taps, nothing listed): running 016 again
+-- lists its filled-in numbers without touching them, and later taps leave those numbers alone.
+select set_config('turfscope.clicker_add_up', 'on', false);
+insert into scorecard_days (rep_id, day, knocked, answered, sat, updated_at)
+  values ((select id from reps where name = 'Ash'), current_setting('test.d2')::date, 50, 20, 2, '2026-01-02 10:00+00');
+select set_config('turfscope.clicker_add_up', 'off', false);
+\i supabase/016_scorecard_clicker.sql
+do $$ begin
+  assert (select (hand_edited, knocked, answered, connections, sat, updated_at) is not distinct from ('{knocked,answered}'::text[], 50, 20, null::int, 2, '2026-01-02 10:00+00'::timestamptz)
+          from scorecard_days where day = current_setting('test.d2')::date), 'an old day is listed as typed and nothing on it changed';
+  assert (select hand_edited = '{}' and knocked = 15 from scorecard_days where day = current_setting('test.d1')::date), 'running 016 again leaves clicker days alone';
+end $$;
+select pg_temp.as_user('ash@x.com');
+do $$
+declare res jsonb;
+begin
+  res := log_taps(jsonb_build_array(pg_temp.tap(25, 'pitched', true, 'test.d2')));
+  assert pg_temp.all_ok(res), 'tap on an old day saved';
+  assert (select (knocked, answered, connections, pitches, pitches_connected, sat) = (50, 20, 1, 1, 1, 2)
+          from scorecard_days where day = current_setting('test.d2')::date), 'old typed numbers stay; blank ones start counting';
+end $$;
+reset role;
+-- Admins see pitches_connected; reflections still private unless shared (013)
+select pg_temp.as_user('gio@x.com');
+do $$ begin
+  assert (select (pitches_connected, win) is not distinct from (3, null::text) from scorecard_team_days() where day = current_setting('test.d1')::date and rep_id = (select id from reps where name = 'Ash')),
+    'admin team view has pitches_connected, reflections still private';
+  assert (select pitches_connected from scorecard_tract_kpis where rep = 'Ash' and tract = '36081019400') = 3, 'per-tract pitches_connected';
+end $$;
+reset role;
+
 \o
-\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, Sundays stored, old days unchanged
