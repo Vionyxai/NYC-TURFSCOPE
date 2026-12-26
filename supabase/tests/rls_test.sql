@@ -315,6 +315,16 @@ end $$;
 delete from scorecard_days where day = '2026-12-11';
 update scorecard_days set cancelled = 2 where day = '2026-12-07';
 select pg_temp.fails($q$insert into scorecard_days (day, installed) values ('2026-12-11', -1)$q$, 'negative installs');
+-- 017: appointments canceled before they sat, cancel-outs and commission paid save like any number
+insert into scorecard_days (day, appt_cancelled, commission_paid) values ('2026-12-07', 1, 75.50)
+  on conflict (rep_id, day) do update set appt_cancelled = excluded.appt_cancelled, commission_paid = excluded.commission_paid;
+do $$ begin
+  assert (select (knocked, cancelled, appt_cancelled, commission_paid, cancel_out is null) = (100, 2, 1, 75.50, true)
+          from scorecard_days where day = '2026-12-07'), '017: saving only the new numbers leaves the rest of the day alone; blank stays blank';
+end $$;
+select pg_temp.fails($q$insert into scorecard_days (day, appt_cancelled) values ('2026-12-11', -1)$q$, 'negative appointments canceled');
+select pg_temp.fails($q$insert into scorecard_days (day, cancel_out) values ('2026-12-11', -1)$q$, 'negative cancel-outs');
+select pg_temp.fails($q$insert into scorecard_days (day, commission_paid) values ('2026-12-11', -5)$q$, 'negative commission paid');
 select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-13', 5)$q$, 'Sunday is not a work day');
 select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-09', -1)$q$, 'negative count');
 select pg_temp.fails($q$insert into scorecard_days (day, tract) values ('2026-12-09', '123')$q$, 'bad tract');
@@ -331,6 +341,7 @@ do $$ begin
   assert (select count(*) from scorecard_team_days()) = 0, 'a plain rep gets nothing from the team view';
 end $$;
 update scorecard_days set knocked = 0 where rep_id = (select id from reps where name = 'Matt');
+update scorecard_days set cancel_out = 9, commission_paid = 0 where rep_id = (select id from reps where name = 'Matt');
 delete from scorecard_days where rep_id = (select id from reps where name = 'Matt');
 select pg_temp.fails($q$update scorecard_days set rep_id = (select id from reps where name = 'Matt')$q$, 'hand a day to someone else');
 reset role;
@@ -344,6 +355,8 @@ do $$ begin
   assert (select count(*) from scorecard_tract_kpis where rep = 'Matt') = 1, 'admin sees per-tract numbers';
   assert (select cancelled from scorecard_team_days() where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')) = 2, '015: admin sees deals cancelled';
   assert (select cancelled from scorecard_tract_kpis where rep = 'Matt') = 2, '015: per-tract deals cancelled, admin sees every rep';
+  assert (select (appt_cancelled, commission_paid, cancel_out is null, win is null) = (1, 75.50, true, true) from scorecard_team_days()
+          where day = '2026-12-07' and rep_id = (select id from reps where name = 'Matt')), '017: admin sees the new numbers, Ash could not change them, reflections still private';
 end $$;
 update scorecard_days set knocked = 1;
 delete from scorecard_days;
@@ -388,6 +401,7 @@ reset role;
 set role anon;
 do $$ begin
   assert (select count(*) from scorecard_shared(current_setting('test.code'))) = 2, 'the link reads Matt''s two days without signing in';
+  assert (select (appt_cancelled, commission_paid) = (1, 75.50) from scorecard_shared(current_setting('test.code')) where day = '2026-12-07'), '017: the Claude link has the new numbers';
   assert (select count(*) from scorecard_shared('0000000000000000000000000000000000000000000000000000000000000000')) = 0, 'a wrong code reads nothing';
   assert (select count(*) from scorecard_shared('%')) = 0, 'a wildcard reads nothing';
 end $$;
@@ -590,6 +604,7 @@ insert into scorecard_days (rep_id, day, knocked, answered, sat, updated_at)
   values ((select id from reps where name = 'Ash'), current_setting('test.d2')::date, 50, 20, 2, '2026-01-02 10:00+00');
 select set_config('turfscope.clicker_add_up', 'off', false);
 \i supabase/016_scorecard_clicker.sql
+\i supabase/017_scorecard_more_numbers.sql
 do $$ begin
   assert (select (hand_edited, knocked, answered, connections, sat, updated_at) is not distinct from ('{knocked,answered}'::text[], 50, 20, null::int, 2, '2026-01-02 10:00+00'::timestamptz)
           from scorecard_days where day = current_setting('test.d2')::date), 'an old day is listed as typed and nothing on it changed';
@@ -615,4 +630,4 @@ end $$;
 reset role;
 
 \o
-\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, Sundays stored, old days unchanged
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, Sundays stored, old days unchanged; appointments canceled, cancel-outs and commission paid save and show to admins
