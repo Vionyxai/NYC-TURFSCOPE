@@ -1,5 +1,5 @@
 -- 019: Sunday on the scorecard (asked for by the reps, through the KPI scorecard).
--- TEST first. On the live project only after Gio types "apply to live".
+-- Already applied on the live project on Dec 27, 2026 (Gio typed "apply to live"), so there is nothing to run there.
 -- Run once in the Supabase SQL Editor after 018. Safe to run twice. Nothing is deleted and no
 -- number anyone already saved changes. The hub's tables are not touched.
 --
