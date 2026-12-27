@@ -1,7 +1,7 @@
 -- 021: VIONYX Phase 1 — said vs. did + one question (vionyx-execution_1.md, Phase 1).
--- NOT applied on the live project yet. Run once in the TEST project first (solo-leveling-hub-test).
--- Apply to live only after Gio types "apply to live". Safe to run twice. Nothing is deleted and no
--- existing scorecard row changes. The hub's tables are not touched.
+-- Applied to TEST (solo-leveling-hub-test) on 2026-12-27, then to LIVE (NYC TURFSCOPE) on 2026-12-27.
+-- Safe to run twice (all DDL uses IF NOT EXISTS / OR REPLACE / ON CONFLICT DO NOTHING).
+-- Nothing is deleted and no existing scorecard row changes. The hub's tables are not touched.
 --
 -- What it does (plain version):
 --   vionyx_shots           one row per rep per day: the doors and sets target they called that
