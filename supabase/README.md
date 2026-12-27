@@ -119,8 +119,19 @@ Already applied on the live project on Dec 27, 2026 (Gio typed "apply to live"),
 
 Already applied on the live project on Dec 27, 2026 (Gio typed "apply to live"), so there is nothing to run there. Safe to run twice. Nothing is deleted, and no number anyone already saved changes.
 
+## Step 4u: VIONYX Phase 1
+`supabase/021_vionyx_phase1.sql` is the database side of the scorecard's VIONYX button (said vs. did, plus one question a night).
+- `vionyx_shots`: one shot per rep per day, the doors and sets they call that morning. It's written only through `save_vionyx_shot`. It locks once the day's first door tap is in, and a shot called after knocking started is marked late.
+- `vionyx_question_picks`: which reflection box tonight's question is about (win, lost, objection or improve).
+- `vionyx_settings`: one on/off switch. Any rep reads it; only admins change it. `vionyx_is_on()` reads it.
+- `vionyx_team_week(week_of)`: admins only. Per rep and day: logged a day, called a shot, hit it. No targets and no words.
+
+Shots and picks are private to each rep, with no admin exception. To hide the VIONYX button for everyone without deleting anything, run: `update vionyx_settings set enabled = false;` (`true` brings it back).
+
+Already applied on the live project and the TEST project on Dec 27, 2026 (by the Vionyx V2 session), so there is nothing to run there. The file is what live ran, plus one `drop policy if exists` line so it's safe to run twice. Nothing is deleted, and no existing row changes.
+
 ## Connected tools on this database
-- **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017, 019, 020).
+- **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017, 019, 020, 021).
 - **GNS hub** (repo `Vionyxai/GNS-HUB`): the team schedule. Its own migrations (0001 onward) live in that repo, not here. They add hub-only tables and functions, and hub appointments (`source = 'hub'`) show on TurfScope's map once they have an address. Appointments TurfScope books keep `source = 'turfscope'`. Nobody deletes appointments; a cancel is a status.
 - All three use the same logins: a login works once its email matches the rep's row (step 4).
 

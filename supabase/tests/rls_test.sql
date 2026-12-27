@@ -793,5 +793,86 @@ select pg_temp.as_user('matt@x.com');
 do $$ begin assert (select count(*) from team_turf_cuts) = 0, 'inactive rep sees no cuts'; end $$;
 reset role;
 
+\i supabase/021_vionyx_phase1.sql
+-- 021: VIONYX Phase 1 (run a second time just above: safe to run twice). Only Gio is an admin here; Matt is inactive. test.vday = a day in the
+-- last week (New York dates) where Ash has no taps yet, so the shot starts unlocked.
+select set_config('test.vday', (select x::date::text from generate_series((now() at time zone 'America/New_York')::date - 6, (now() at time zone 'America/New_York')::date - 1, interval '1 day') x
+                                where not exists (select 1 from scorecard_taps t where t.day = x::date and t.rep_id = (select id from reps where name = 'Ash')) order by x desc limit 1), false);
+create function pg_temp.vat(hhmm text) returns timestamptz language sql as $$ select (current_setting('test.vday')::date + hhmm::time) at time zone 'America/New_York' $$;
+-- Settings: every rep reads, only an admin changes, logged out gets nothing
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert vionyx_is_on() and (select enabled from vionyx_settings), 'on by default, any rep can read it'; end $$;
+update vionyx_settings set enabled = false;                       -- a plain rep: changes nothing
+reset role;
+do $$ begin assert (select enabled from vionyx_settings), 'a plain rep can''t turn VIONYX off'; end $$;
+select pg_temp.as_user('gio@x.com');
+update vionyx_settings set enabled = false;
+do $$ begin assert not vionyx_is_on(), 'an admin turns it off'; end $$;
+update vionyx_settings set enabled = true;
+do $$ begin assert vionyx_is_on(), 'and back on'; end $$;
+reset role;
+select pg_temp.fails($q$insert into vionyx_settings (singleton, enabled) values (true, false)$q$, 'a second settings row');
+-- Shots: through save_vionyx_shot only; locked once the day's first door tap is in; late if called after it
+select pg_temp.as_user('ash@x.com');
+select save_vionyx_shot(current_setting('test.vday')::date, 60::smallint, 2::smallint, pg_temp.vat('08:00'), pg_temp.vat('08:00'));
+select save_vionyx_shot(current_setting('test.vday')::date, 55::smallint, 3::smallint, pg_temp.vat('08:00'), pg_temp.vat('08:30'));
+do $$ begin assert (select (doors, sets, late) = (55, 3, false) from vionyx_shots), 'a shot can change before the first tap'; end $$;
+do $$ begin assert pg_temp.all_ok(log_taps(jsonb_build_array(jsonb_build_object('id', '00000000-0000-0000-0000-0000000000a1', 'button', 'no_answer', 'tapped_at', pg_temp.vat('09:00'))))), 'Ash knocks a door'; end $$;
+select save_vionyx_shot(current_setting('test.vday')::date, 80::smallint, 1::smallint, pg_temp.vat('08:00'), pg_temp.vat('12:00'));
+do $$ begin assert (select (doors, sets, late) = (55, 3, false) from vionyx_shots), 'after the first tap the shot is locked'; end $$;
+select pg_temp.fails($q$insert into vionyx_shots (rep_id, day, doors, sets, called_at, changed_at) values (public.my_rep_id(), current_setting('test.vday')::date - 1, 5, 1, now(), now())$q$, 'write a shot directly');
+select pg_temp.fails($q$update vionyx_shots set doors = 1$q$, 'change a shot directly');
+select pg_temp.fails($q$select save_vionyx_shot(current_setting('test.vday')::date, 0::smallint, 1::smallint, now(), now())$q$, 'a shot of 0 doors');
+select pg_temp.fails($q$select save_vionyx_shot(current_setting('test.vday')::date, 5::smallint, (-1)::smallint, now(), now())$q$, 'negative sets');
+-- Picks: own row only, the four boxes only
+insert into vionyx_question_picks (rep_id, day, box) values (public.my_rep_id(), current_setting('test.vday')::date, 'win');
+update vionyx_question_picks set box = 'improve';
+do $$ begin assert (select box from vionyx_question_picks) = 'improve', 'a rep saves and changes their own pick'; end $$;
+select pg_temp.fails($q$insert into vionyx_question_picks (rep_id, day, box) values ((select id from reps where name = 'Christian'), current_setting('test.vday')::date, 'win')$q$, 'a pick in someone else''s name');
+select pg_temp.fails($q$insert into vionyx_question_picks (rep_id, day, box) values (public.my_rep_id(), current_setting('test.vday')::date - 1, 'money')$q$, 'a box that isn''t one of the four');
+select pg_temp.fails($q$update vionyx_question_picks set rep_id = (select id from reps where name = 'Christian')$q$, 'hand a pick to someone else');
+reset role;
+select pg_temp.as_user('chris@x.com');
+do $$ begin assert pg_temp.all_ok(log_taps(jsonb_build_array(jsonb_build_object('id', '00000000-0000-0000-0000-0000000000a2', 'button', 'answered', 'tapped_at', pg_temp.vat('09:00'))))), 'Christian knocks a door'; end $$;
+select save_vionyx_shot(current_setting('test.vday')::date, 50::smallint, 2::smallint, pg_temp.vat('10:00'), pg_temp.vat('10:00'));
+insert into vionyx_question_picks (rep_id, day, box) values (public.my_rep_id(), current_setting('test.vday')::date, 'lost');
+do $$ begin
+  assert (select late from vionyx_shots), 'a shot called after knocking started is marked late';
+  assert (select count(*) from vionyx_shots) = 1 and (select count(*) from vionyx_question_picks) = 1, 'Christian sees only his own shot and pick';
+  assert (select count(*) from vionyx_team_week()) = 0, 'a plain rep gets nothing from the team week';
+end $$;
+reset role;
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert (select count(*) from vionyx_shots) = 1 and (select box from vionyx_question_picks) = 'improve', 'Ash sees only her own shot and pick'; end $$;
+reset role;
+-- Admin: the team week (no targets, no words), but not anyone's shots or picks
+select pg_temp.as_user('gio@x.com');
+do $$ begin
+  assert (select count(*) from vionyx_shots) = 0 and (select count(*) from vionyx_question_picks) = 0, 'no admin exception: Gio can''t read the reps'' shots or picks';
+  assert (select count(*) from vionyx_team_week()) = 7 * (select count(*) from reps where active), 'the team week: 7 days for every active rep';
+  assert (select shot_called and not shot_hit from vionyx_team_week(current_setting('test.vday')::date)
+          where rep_id = (select id from reps where name = 'Ash') and day = current_setting('test.vday')::date), 'Ash called a shot today and hasn''t hit it';
+  assert (select array_agg(parameter_name::text order by ordinal_position) from information_schema.parameters p join pg_proc f on p.specific_name = f.proname || '_' || f.oid
+          where f.proname = 'vionyx_team_week' and p.parameter_mode = 'OUT') = '{rep_id,day,days_logged,shot_called,shot_hit}', 'the team week has no targets or words';
+end $$;
+reset role;
+-- Inactive, stranger, logged out: nothing
+select pg_temp.as_user('matt@x.com');
+do $$ begin assert (select count(*) from vionyx_shots) = 0 and (select count(*) from vionyx_question_picks) = 0 and (select count(*) from vionyx_team_week()) = 0, 'inactive rep sees nothing'; end $$;
+select pg_temp.fails($q$select save_vionyx_shot(current_setting('test.vday')::date, 5::smallint, 1::smallint, now(), now())$q$, 'inactive rep calls a shot');
+reset role;
+select pg_temp.as_user('stranger@x.com');
+select pg_temp.fails($q$select save_vionyx_shot(current_setting('test.vday')::date, 5::smallint, 1::smallint, now(), now())$q$, 'stranger calls a shot');
+reset role;
+set role anon;
+select pg_temp.fails('select 1 from vionyx_shots', 'anon reads shots');
+select pg_temp.fails('select 1 from vionyx_question_picks', 'anon reads picks');
+select pg_temp.fails('select 1 from vionyx_settings', 'anon reads VIONYX settings');
+select pg_temp.fails('select vionyx_is_on()', 'anon asks if VIONYX is on');
+select pg_temp.fails('select * from vionyx_team_week()', 'anon reads the team week');
+select pg_temp.fails($q$select save_vionyx_shot(current_date, 5::smallint, 1::smallint, now(), now())$q$, 'anon calls a shot');
+reset role;
+do $$ begin assert (select count(*) from vionyx_shots) = 2 and (select count(*) from vionyx_question_picks) = 2, 'only Ash''s and Christian''s rows were saved'; end $$;
+
 \o
-\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, old days unchanged; Sundays count and show everywhere (019); several outcomes at one door count from the list, old taps by the table (020); appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, old days unchanged; Sundays count and show everywhere (019); several outcomes at one door count from the list, old taps by the table (020); appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts; VIONYX shots and picks private to each rep (no admin exception), settings and team week admin only, shot locks after the first tap, late flag (021)
