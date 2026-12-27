@@ -109,8 +109,18 @@ Paste `supabase/011_scorecard.sql` and press **Run** (once; running it again is 
 
 Already applied on the live project on Dec 26, 2026 (Gio typed "apply to live"), so there is nothing to run there. Safe to run twice. Nothing is deleted, and no existing row changes.
 
+## Step 4s: Sunday on the scorecard
+`supabase/019_scorecard_sunday.sql` lets a scorecard day be a Sunday (it was Monday to Saturday), and the clicker's add-up now counts Sunday taps. Sunday taps already stored are added up once when you run it. `scorecard_has_sunday()` tells the scorecard to show its Sunday tab. A Sunday belongs to the week that started the Monday before (weeks run Monday to Sunday).
+
+Run it on the TEST project first, and on live only after Gio types "apply to live". Safe to run twice. Nothing is deleted, and no number anyone already saved changes.
+
+## Step 4t: several outcomes at one door
+`supabase/020_scorecard_tap_outcomes.sql` adds `outcomes` to `scorecard_taps`: every outcome tapped at one door, for example answered, connected, pitched, warm. `log_taps` stores it, and a resend of the same tap can update it. When a tap has the list, answered, connections and pitches count from it, so a door that was pitched and then became a warm lead also counts as a pitch. Taps without a list (every tap made before this) count exactly as before.
+
+Run it after 019, on TEST first, and on live only after Gio types "apply to live". Safe to run twice. Nothing is deleted, and no number anyone already saved changes.
+
 ## Connected tools on this database
-- **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017).
+- **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017, 019, 020).
 - **GNS hub** (repo `Vionyxai/GNS-HUB`): the team schedule. Its own migrations (0001 onward) live in that repo, not here. They add hub-only tables and functions, and hub appointments (`source = 'hub'`) show on TurfScope's map once they have an address. Appointments TurfScope books keep `source = 'turfscope'`. Nobody deletes appointments; a cancel is a status.
 - All three use the same logins: a login works once its email matches the rep's row (step 4).
 

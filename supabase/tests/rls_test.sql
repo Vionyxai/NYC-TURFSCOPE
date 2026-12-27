@@ -325,7 +325,7 @@ end $$;
 select pg_temp.fails($q$insert into scorecard_days (day, appt_cancelled) values ('2026-12-11', -1)$q$, 'negative appointments canceled');
 select pg_temp.fails($q$insert into scorecard_days (day, cancel_out) values ('2026-12-11', -1)$q$, 'negative cancel-outs');
 select pg_temp.fails($q$insert into scorecard_days (day, commission_paid) values ('2026-12-11', -5)$q$, 'negative commission paid');
-select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-13', 5)$q$, 'Sunday is not a work day');
+select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2023-12-31', 5)$q$, 'a day before 2024');
 select pg_temp.fails($q$insert into scorecard_days (day, knocked) values ('2026-12-09', -1)$q$, 'negative count');
 select pg_temp.fails($q$insert into scorecard_days (day, tract) values ('2026-12-09', '123')$q$, 'bad tract');
 select pg_temp.fails($q$insert into scorecard_days (day, zip) values ('2026-12-09', '1137')$q$, 'bad zip');
@@ -554,14 +554,14 @@ begin
   assert res -> 0 = jsonb_build_object('id', '00000000-0000-0000-0000-000000000016', 'ok', true, 'error', null), 'result shape {id, ok, error}';
   assert pg_temp.day_nums('test.d1') = '{14,11,5,6,2,2,4,1,1,3}', 'only the good taps counted';
 end $$;
--- Sunday: the tap is stored, the batch doesn't fail, no Sunday row
+-- Sunday (019): the tap is stored and counted on a Sunday row
 do $$
 declare res jsonb;
 begin
   res := log_taps(jsonb_build_array(pg_temp.tap(23, 'set', true, 'test.sun', false, '00:05'), pg_temp.tap(24, 'no_answer', null, 'test.d1')));
   assert pg_temp.all_ok(res), 'Sunday tap accepted with the rest of the batch';
   assert (select day from scorecard_taps where id = '00000000-0000-0000-0000-000000000023') = current_setting('test.sun')::date, 'Sunday tap stored';
-  assert not exists (select 1 from scorecard_days where day = current_setting('test.sun')::date), 'no Sunday scorecard row';
+  assert pg_temp.day_nums('test.sun') = '{1,1,1,1,0,0,1,0,0,1}', '019: the Sunday tap counts on a Sunday row';
   assert pg_temp.day_nums('test.d1') = '{15,11,5,6,2,2,4,1,1,3}', 'the rest of the batch added up';
 end $$;
 select pg_temp.fails($q$insert into scorecard_taps (id, rep_id, button, tapped_at) values (gen_random_uuid(), public.my_rep_id(), 'set', now())$q$, 'write a tap directly');
@@ -605,6 +605,18 @@ insert into scorecard_days (rep_id, day, knocked, answered, sat, updated_at)
 select set_config('turfscope.clicker_add_up', 'off', false);
 \i supabase/016_scorecard_clicker.sql
 \i supabase/017_scorecard_more_numbers.sql
+-- 016 again brings back its Sunday skip: a Sunday tap made now waits, and 019 adds it up.
+insert into scorecard_taps (id, rep_id, button, tapped_at)
+  values ('00000000-0000-0000-0000-000000000026', (select id from reps where name = 'Ash'), 'no_answer',
+          (current_setting('test.sun')::date + time '13:00') at time zone 'America/New_York');
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert log_taps('[]') = '[]' and pg_temp.day_nums('test.sun') = '{1,1,1,1,0,0,1,0,0,1}', 'with 016 alone the new Sunday tap is not counted yet'; end $$;
+reset role;
+\i supabase/019_scorecard_sunday.sql
+\i supabase/020_scorecard_tap_outcomes.sql
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert pg_temp.day_nums('test.sun') = '{2,1,1,1,0,0,1,0,0,1}', '019 adds up Sunday taps already made'; end $$;
+reset role;
 do $$ begin
   assert (select (hand_edited, knocked, answered, connections, sat, updated_at) is not distinct from ('{knocked,answered}'::text[], 50, 20, null::int, 2, '2026-01-02 10:00+00'::timestamptz)
           from scorecard_days where day = current_setting('test.d2')::date), 'an old day is listed as typed and nothing on it changed';
@@ -628,6 +640,87 @@ do $$ begin
   assert (select pitches_connected from scorecard_tract_kpis where rep = 'Ash' and tract = '36081019400') = 3, 'per-tract pitches_connected';
 end $$;
 reset role;
+
+-- 019: Sunday shows everywhere the scorecard reads
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert scorecard_has_sunday(), 'the scorecard''s Sunday switch is on for a signed-in rep'; end $$;
+update scorecard_days set tract = '36081019400' where day = current_setting('test.sun')::date;
+select set_config('test.ashcode', scorecard_share_on(), false);
+do $$ begin
+  assert (select knocked from scorecard_kpi_days() where day = current_setting('test.sun')::date) = 2, 'Sunday in the rep''s own tract numbers';
+  assert (select week = current_setting('test.sun')::date - 6 from scorecard_days where day = current_setting('test.sun')::date), 'a Sunday belongs to the week that started the Monday before';
+end $$;
+reset role;
+set role anon;
+select pg_temp.fails('select scorecard_has_sunday()', 'anon calls the Sunday switch');
+do $$ begin assert (select knocked from scorecard_shared(current_setting('test.ashcode')) where day = current_setting('test.sun')::date) = 2, 'Sunday on the Claude link'; end $$;
+reset role;
+select pg_temp.as_user('gio@x.com');
+do $$ begin
+  assert (select knocked from scorecard_team_days() where day = current_setting('test.sun')::date and rep_id = (select id from reps where name = 'Ash')) = 2, 'Sunday in the admin team view';
+  assert (select knocked from scorecard_team_days(current_setting('test.sun')::date - 6) where day = current_setting('test.sun')::date and rep_id = (select id from reps where name = 'Ash')) = 2, 'and in that week''s admin view';
+  assert (select last_day from scorecard_tract_kpis where rep = 'Ash' and tract = '36081019400') >= current_setting('test.sun')::date, 'Sunday in the per-tract numbers';
+end $$;
+reset role;
+select pg_temp.as_user('ash@x.com');
+select scorecard_share_off();
+reset role;
+
+-- 020: several outcomes at one door. Each tap's change to the day is checked, so earlier taps don't matter.
+create function pg_temp.otap(n int, button text, outcomes jsonb, connected boolean default null, undone boolean default false) returns jsonb language sql as $$
+  select pg_temp.tap(n, button, connected, 'test.d1', undone) || jsonb_build_object('outcomes', outcomes) $$;
+create function pg_temp.delta(a int[], b int[]) returns int[] language sql as $$
+  select array_agg(b[i] - a[i] order by i) from generate_subscripts(a, 1) i $$;
+select pg_temp.as_user('ash@x.com');
+do $$
+declare before int[]; res jsonb;
+begin
+  -- a warm lead that was pitched first: one door, a pitch, a connection, a warm
+  before := pg_temp.day_nums('test.d1');
+  res := log_taps(jsonb_build_array(pg_temp.otap(30, 'warm', '["answered","warm"]')));
+  assert pg_temp.all_ok(res) and pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{1,1,0,0,1,0,0,0,0,0}', 'warm with answered, warm';
+  res := log_taps(jsonb_build_array(pg_temp.otap(30, 'warm', '["answered","connected","pitched","warm"]')));
+  assert pg_temp.all_ok(res) and pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{1,1,1,1,1,0,0,0,0,1}', 'sending the same tap with a longer list: now a pitch and a connection too, still one door';
+  res := log_taps(jsonb_build_array(pg_temp.tap(30, 'warm', null, 'test.d1')));
+  assert pg_temp.all_ok(res) and pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{1,1,1,1,1,0,0,0,0,1}', 'sending it again without a list keeps the list';
+  assert (select outcomes = '{answered,connected,pitched,warm}' from scorecard_taps where id = '00000000-0000-0000-0000-000000000030'), 'list stored in order';
+
+  -- the clicker moves a door further: the old tap undone, a new one in its place
+  before := pg_temp.day_nums('test.d1');
+  res := log_taps(jsonb_build_array(pg_temp.otap(31, 'pitched', '["answered","pitched"]')));
+  res := log_taps(jsonb_build_array(pg_temp.otap(31, 'pitched', '["answered","pitched"]', null, true), pg_temp.otap(32, 'set', '["answered","pitched","set"]')));
+  assert pg_temp.all_ok(res) and pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{1,1,0,1,0,0,1,0,0,0}', 'replaced tap: one door, one pitch, one set';
+
+  -- other cases
+  before := pg_temp.day_nums('test.d1');
+  res := log_taps(jsonb_build_array(pg_temp.otap(33, 'no_answer', '["no_answer"]')));
+  assert pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{1,0,0,0,0,0,0,0,0,0}', 'no answer in the list: knocked only';
+  before := pg_temp.day_nums('test.d1');
+  res := log_taps(jsonb_build_array(pg_temp.otap(34, 'warm', '["answered","warm"]', true)));
+  assert pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{1,1,1,0,1,0,0,0,0,0}', 'rep said yes to connected: a connection without the word in the list';
+  before := pg_temp.day_nums('test.d1');
+  res := log_taps(jsonb_build_array(pg_temp.otap(35, 'warm_to_set', '["answered","set"]')));
+  assert pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{0,0,0,0,0,0,1,1,0,0}', 'a warm-to-set is not a new door, list or not';
+
+  -- bad lists are refused, good taps around them saved
+  before := pg_temp.day_nums('test.d1');
+  res := log_taps(jsonb_build_array(
+    pg_temp.otap(36, 'no_answer', '[]'),
+    pg_temp.otap(37, 'pitched', '["pitched","bogus"]'),
+    pg_temp.otap(38, 'pitched', '"pitched"'),
+    pg_temp.otap(39, 'pitched', '["answered","answered","answered","answered","answered","answered","answered","answered","answered","pitched"]'),
+    pg_temp.otap(40, 'pitched', '[1]'),
+    pg_temp.otap(41, 'answered', 'null')));
+  assert (select array_agg(e ->> 'ok' order by i) from jsonb_array_elements(res) with ordinality x(e, i)) = '{true,false,false,false,false,true}', 'bad lists refused, good taps saved';
+  assert res -> 1 ->> 'error' = 'reject: unknown outcome' and res -> 2 ->> 'error' = 'reject: outcomes must be a list'
+     and res -> 3 ->> 'error' = 'reject: too many outcomes (9 at most)' and res -> 4 ->> 'error' = 'reject: unknown outcome', 'clear reasons';
+  assert (select count(*) from scorecard_taps where id in ('00000000-0000-0000-0000-000000000036', '00000000-0000-0000-0000-000000000041') and outcomes is null) = 2, 'an empty or null list is stored as no list';
+  assert pg_temp.delta(before, pg_temp.day_nums('test.d1')) = '{2,1,0,0,0,0,0,0,0,0}', 'only the good taps counted, by the old rules';
+end $$;
+select pg_temp.fails($q$update scorecard_taps set outcomes = '{set}'$q$, 'change a list directly');
+reset role;
+select pg_temp.fails($q$insert into scorecard_taps (id, rep_id, button, tapped_at, outcomes) values (gen_random_uuid(), (select id from reps where name = 'Ash'), 'set', now(), '{set,nope}')$q$, 'an unknown outcome in the table');
+select pg_temp.fails($q$insert into scorecard_taps (id, rep_id, button, tapped_at, outcomes) values (gen_random_uuid(), (select id from reps where name = 'Ash'), 'set', now(), '{set,null}')$q$, 'a blank outcome in the table');
 
 
 -- 018: door pins (knocks with a spot) and turf cuts
@@ -701,4 +794,4 @@ do $$ begin assert (select count(*) from team_turf_cuts) = 0, 'inactive rep sees
 reset role;
 
 \o
-\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, Sundays stored, old days unchanged; appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, old days unchanged; Sundays count and show everywhere (019); several outcomes at one door count from the list, old taps by the table (020); appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts
