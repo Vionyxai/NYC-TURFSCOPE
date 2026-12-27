@@ -793,5 +793,147 @@ select pg_temp.as_user('matt@x.com');
 do $$ begin assert (select count(*) from team_turf_cuts) = 0, 'inactive rep sees no cuts'; end $$;
 reset role;
 
+-- VIONYX Phase 1
+-- Set up: Gio is admin, Matt is inactive (from earlier in this file), Ash and Christian are active non-admins.
+-- Put Chris's email in so we can sign in as them.
+update reps set email = 'chris@x.com' where name = 'Christian';
+
+-- vionyx_is_on: returns true when enabled, false when disabled, false when no row
+select pg_temp.as_user('ash@x.com');
+do $$ begin
+  assert vionyx_is_on() = true, 'vionyx is on by default';
+end $$;
+reset role;
+update vionyx_settings set enabled = false;
+select pg_temp.as_user('ash@x.com');
+do $$ begin
+  assert vionyx_is_on() = false, 'vionyx is off after disable';
+end $$;
+reset role;
+update vionyx_settings set enabled = true;
+
+-- vionyx_settings: rep can read, cannot write
+select pg_temp.as_user('ash@x.com');
+do $$ begin assert (select enabled from vionyx_settings) = true, 'rep can read settings'; end $$;
+select pg_temp.fails($q$update vionyx_settings set enabled = false$q$, 'plain rep writes settings');
+reset role;
+-- admin can write settings
+select pg_temp.as_user('gio@x.com');
+update vionyx_settings set enabled = false;
+do $$ begin assert (select enabled from vionyx_settings) = false, 'admin wrote settings'; end $$;
+update vionyx_settings set enabled = true;
+reset role;
+-- anon cannot read settings
+set role anon;
+select pg_temp.fails('select 1 from vionyx_settings', 'anon reads vionyx_settings');
+reset role;
+
+-- save_vionyx_shot: Ash calls a shot before any taps
+select pg_temp.as_user('ash@x.com');
+select save_vionyx_shot(current_date, 60::smallint, 2::smallint, now() - interval '1 hour', now() - interval '1 hour');
+do $$ begin
+  assert (select (doors, sets, late) = (60, 2, false) from vionyx_shots where rep_id = (select id from reps where name = 'Ash')),
+    'shot saved with correct numbers, not late';
+end $$;
+reset role;
+
+-- A second call before any taps can change the shot
+select pg_temp.as_user('ash@x.com');
+select save_vionyx_shot(current_date, 55::smallint, 3::smallint, now() - interval '1 hour', now() - interval '30 minutes');
+do $$ begin
+  assert (select (doors, sets) = (55, 3) from vionyx_shots where rep_id = (select id from reps where name = 'Ash')),
+    'shot updated before taps';
+end $$;
+reset role;
+
+-- A tap locks the shot (insert a tap as Ash)
+set role authenticated;
+perform set_config('request.jwt.claims', json_build_object('email', 'ash@x.com')::text, false);
+insert into scorecard_taps (id, rep_id, button, tapped_at, undone)
+values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        (select id from reps where name = 'Ash'), 'no_answer', now() - interval '20 minutes', false);
+reset role;
+
+select pg_temp.as_user('ash@x.com');
+-- Trying to change doors after a tap keeps the original
+select save_vionyx_shot(current_date, 80::smallint, 1::smallint, now() - interval '1 hour', now());
+do $$ begin
+  assert (select doors = 55 from vionyx_shots where rep_id = (select id from reps where name = 'Ash')),
+    'doors locked after tap: original value kept';
+  assert (select sets = 3 from vionyx_shots where rep_id = (select id from reps where name = 'Ash')),
+    'sets locked after tap: original value kept';
+end $$;
+reset role;
+
+-- A shot called after a tap is marked late
+select pg_temp.as_user('chris@x.com');
+select save_vionyx_shot(current_date, 50::smallint, 2::smallint, now(), now());
+do $$ begin
+  assert (select late from vionyx_shots where rep_id = (select id from reps where name = 'Christian')),
+    'shot called after a tap is marked late';
+end $$;
+reset role;
+
+-- Rep cannot read another rep's shot
+select pg_temp.as_user('ash@x.com');
+do $$ begin
+  assert (select count(*) from vionyx_shots) = 1, 'Ash sees only her own shot';
+end $$;
+reset role;
+
+-- Ash cannot call a shot as Christian
+select pg_temp.as_user('ash@x.com');
+select pg_temp.fails($q$
+  insert into vionyx_shots (rep_id, day, doors, sets, called_at, changed_at)
+  values ((select id from reps where name = 'Christian'), current_date, 50, 2, now(), now())
+$q$, 'rep inserts shot as another rep');
+reset role;
+
+-- vionyx_question_picks: rep saves their own pick
+select pg_temp.as_user('ash@x.com');
+insert into vionyx_question_picks (rep_id, day, box)
+values ((select id from reps where name = 'Ash'), current_date, 'win');
+do $$ begin
+  assert (select box from vionyx_question_picks where rep_id = (select id from reps where name = 'Ash')) = 'win',
+    'pick saved';
+end $$;
+-- Rep can update their own pick
+update vionyx_question_picks set box = 'improve' where rep_id = (select id from reps where name = 'Ash');
+do $$ begin
+  assert (select box from vionyx_question_picks where rep_id = (select id from reps where name = 'Ash')) = 'improve',
+    'pick updated';
+end $$;
+reset role;
+
+-- Rep cannot read another's pick
+select pg_temp.as_user('chris@x.com');
+do $$ begin
+  assert (select count(*) from vionyx_question_picks) = 0, 'Christian sees no picks';
+end $$;
+reset role;
+
+-- vionyx_team_week: non-admin gets empty set (security definer gates it)
+select pg_temp.as_user('chris@x.com');
+do $$ begin
+  assert (select count(*) from vionyx_team_week()) = 0, 'non-admin gets nothing from vionyx_team_week';
+end $$;
+reset role;
+
+-- Admin gets days_logged, shot_called, shot_hit; no reflection text columns
+select pg_temp.as_user('gio@x.com');
+do $$ begin
+  assert (select count(*) from vionyx_team_week()) > 0, 'admin gets rows from vionyx_team_week';
+  assert (select shot_called from vionyx_team_week() where rep_id = (select id from reps where name = 'Ash') and day = current_date),
+    'admin sees Ash shot_called = true';
+  assert not (select shot_hit from vionyx_team_week() where rep_id = (select id from reps where name = 'Ash') and day = current_date),
+    'shot not hit (no scorecard row with matching numbers)';
+end $$;
+reset role;
+
+-- Clean up
+delete from vionyx_shots;
+delete from vionyx_question_picks;
+delete from scorecard_taps;
+
 \o
-\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, old days unchanged; Sundays count and show everywhere (019); several outcomes at one door count from the list, old taps by the table (020); appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts
+\echo RLS tests passed: 5 active reps (Cody out; Kai, Ash and Christian in); logged-out/stranger blocked; knocks, turf and notes posted only as yourself; anyone can change any status; no edits; retries safe; undo own; admin override; no phone/email in notes or tags; area tags, appointments and their outcomes shared; per-rep results; scorecard days private to each rep (admin reads, nobody else), blank stays blank; inactive locked out; clicker taps count by the table, once each, undo, hand edits win, old days unchanged; Sundays count and show everywhere (019); several outcomes at one door count from the list, old taps by the table (020); appointments canceled, cancel-outs and commission paid save and show to admins; door pins and turf cuts; VIONYX shots and picks private to each rep (no admin exception), settings admin-write, shot locks after tap, late flag, team_week admin-only

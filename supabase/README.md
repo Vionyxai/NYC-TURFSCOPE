@@ -119,6 +119,9 @@ Already applied on the live project on Dec 27, 2026 (Gio typed "apply to live"),
 
 Already applied on the live project on Dec 27, 2026 (Gio typed "apply to live"), so there is nothing to run there. Safe to run twice. Nothing is deleted, and no number anyone already saved changes.
 
+## Step 4u: VIONYX Phase 1
+`supabase/021_vionyx_phase1.sql` adds the VIONYX button to the scorecard. Run once in the **TEST** project first (`solo-leveling-hub-test`). Apply to live only after Gio types "apply to live". Three new tables: `vionyx_shots` (one shot per rep per day: doors and sets target), `vionyx_question_picks` (which reflection box tonight's question maps to), `vionyx_settings` (global on/off, admin-write). Functions: `save_vionyx_shot` (the only way to write a shot; locks once taps exist), `vionyx_is_on` (returns the enabled flag), `vionyx_team_week` (admin-only: days logged, shot called, shot hit per rep per day — no words, no targets). No existing data changes.
+
 ## Connected tools on this database
 - **KPI scorecard** (repo `Vionyxai/SL-KPI-SCORECARD`): daily numbers and reflections. Its tables and functions are the scorecard files here (011, 013, 015, 016, 017, 019, 020).
 - **GNS hub** (repo `Vionyxai/GNS-HUB`): the team schedule. Its own migrations (0001 onward) live in that repo, not here. They add hub-only tables and functions, and hub appointments (`source = 'hub'`) show on TurfScope's map once they have an address. Appointments TurfScope books keep `source = 'turfscope'`. Nobody deletes appointments; a cancel is a status.
